@@ -24,7 +24,9 @@ COPY app.py /workspace/app.py
 
 # Copy application backend
 COPY backend /workspace/backend
-RUN chmod +x /workspace/backend/entrypoint.sh && chown -R appuser:appgroup /workspace
+RUN sed -i 's/\r$//' /workspace/backend/entrypoint.sh \
+    && chmod +x /workspace/backend/entrypoint.sh \
+    && chown -R appuser:appgroup /workspace
 
 USER appuser
 WORKDIR /workspace/backend
@@ -32,7 +34,6 @@ WORKDIR /workspace/backend
 EXPOSE 8001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8001/health || exit 1
+    CMD curl -fsS "http://127.0.0.1:${PORT:-8001}/health" || exit 1
 
 ENTRYPOINT ["/workspace/backend/entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
