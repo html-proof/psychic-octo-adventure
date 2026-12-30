@@ -1,4 +1,12 @@
-*.pyc
-*.venv
-.__pycache__
-.pytest_cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.env
+backend/.env
+secrets/
+*.service-account.json
+firebase-adminsdk-*.json
+.pgdata/
+*.log
