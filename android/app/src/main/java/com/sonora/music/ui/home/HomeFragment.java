@@ -24,6 +24,7 @@ import com.sonora.music.ui.adapter.AlbumCardAdapter;
 import com.sonora.music.ui.adapter.RecommendationSectionAdapter;
 import com.sonora.music.ui.adapter.SongCardAdapter;
 import com.sonora.music.ui.main.NavigationHost;
+import com.sonora.music.util.Constants;
 import com.sonora.music.util.ImageLoader;
 import com.sonora.music.util.TimeFormatter;
 
@@ -77,6 +78,9 @@ public class HomeFragment extends Fragment {
         String name = authRepo.getDisplayName();
         binding.tvGreeting.setText(name != null && !name.isEmpty() ? greeting + ", " + firstWord(name) : greeting);
         String lang = authRepo.getPreferredLanguage();
+        if (lang == null || lang.trim().isEmpty()) {
+            lang = Constants.DEFAULT_LANGUAGE;
+        }
         binding.tvLanguageSubtitle.setText("Popular in " + lang);
         binding.tvTrendingTitle.setText("Trending in " + lang);
         ImageLoader.loadAvatar(binding.btnProfileShortcut, authRepo.getPhotoUrl());
@@ -146,6 +150,9 @@ public class HomeFragment extends Fragment {
         }
 
         String lang = authRepo.getPreferredLanguage();
+        if (lang == null || lang.trim().isEmpty()) {
+            lang = Constants.DEFAULT_LANGUAGE;
+        }
         binding.tvLanguageSubtitle.setText("Popular in " + lang);
         binding.tvTrendingTitle.setText("Trending in " + lang);
 

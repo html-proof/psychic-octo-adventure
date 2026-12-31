@@ -9,12 +9,12 @@ import com.sonora.music.data.api.ApiService;
 import com.sonora.music.data.api.RetrofitClient;
 import com.sonora.music.data.local.OfflineCacheStore;
 import com.sonora.music.data.model.MusicModels;
+import com.sonora.music.util.Constants;
 
 import java.lang.reflect.Type;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -61,7 +61,7 @@ public class MusicRepository {
 
     public static String normalizeSearchKey(String query) {
         if (query == null) return "";
-        return query.trim().toLowerCase(Locale.US).replaceAll("\\s+", " ");
+        return query.trim().toLowerCase(Constants.LOCALE_INDIA).replaceAll("\\s+", " ");
     }
 
     private static String buildCacheKey(String normQuery, String type, int page, int pageSize) {

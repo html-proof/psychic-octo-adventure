@@ -5,6 +5,8 @@ import com.sonora.music.data.api.ApiService;
 import com.sonora.music.data.model.MusicModels;
 import com.sonora.music.data.repository.MusicRepository;
 import com.sonora.music.ui.search.SearchFragment;
+import com.sonora.music.util.Constants;
+import com.sonora.music.util.TimeFormatter;
 
 import org.junit.After;
 import org.junit.Before;
@@ -98,5 +100,13 @@ public class SearchRepositoryAndIntentTest {
         assertEquals("songs", SearchFragment.classifyTopSection(
                 "Kesariya", "Kesariya", "Keshav Kesariya", "Kesariya Balam"
         ));
+    }
+
+    @Test
+    public void indianRegionDefaultsAndFormattingWorkCorrectly() {
+        assertEquals("IN", Constants.DEFAULT_REGION);
+        assertEquals("Hindi", Constants.DEFAULT_LANGUAGE);
+        assertEquals("en-IN", Constants.LOCALE_INDIA.toLanguageTag());
+        assertEquals("1:05", TimeFormatter.formatDurationSeconds(65));
     }
 }

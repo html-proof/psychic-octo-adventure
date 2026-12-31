@@ -12,7 +12,11 @@ import aiohttp
 
 from app.core.cache import CacheBackend
 from app.core.exceptions import NotFoundError, UpstreamProviderError, UpstreamTimeoutError
-from app.integrations.search_ranking import merge_and_rank_candidates, normalize_search_text
+from app.integrations.search_ranking import (
+    DEFAULT_INDIAN_LANGUAGES,
+    merge_and_rank_candidates,
+    normalize_search_text,
+)
 from app.schemas.music import (
     ArtworkUrls,
     NormalizedAlbum,
@@ -79,14 +83,37 @@ class GaanaPyClient:
         timeout_seconds: float = 20.0,
         cache: CacheBackend | None = None,
         gaanapy_instance: GaanaPy | None = None,
+        region: str = "IN",
+        default_language: str = "Hindi",
+        regional_languages: set[str] | frozenset[str] | None = None,
     ) -> None:
         self.provider = provider
         self.timeout_seconds = timeout_seconds
         self.cache = cache
+        self.region = (region or "IN").strip().upper()
+        self.default_language = (default_language or "Hindi").strip()
+        self.regional_languages = (
+            set(regional_languages)
+            if regional_languages is not None
+            else set(DEFAULT_INDIAN_LANGUAGES)
+        )
         self._client: GaanaPy | None = gaanapy_instance
         self._owns_client = gaanapy_instance is None
         self._song_detail_backoff_until: float = 0.0
         self._inflight_autosuggest: dict[str, asyncio.Task[dict[str, Any]]] = {}
+
+    def _with_region(self, url: str) -> str:
+        if "country=" in url:
+            return url
+        sep = "&" if "?" in url else "?"
+        return f"{url}{sep}country={self.region}"
+
+    def _region_headers(self, language: str | None = None) -> dict[str, str]:
+        lang = (language or self.default_language).strip() or "Hindi"
+        return {
+            "Accept-Language": "en-IN,hi-IN;q=0.9,en;q=0.8",
+            "Cookie": f"country={self.region}; __ul={lang};",
+        }
 
     def _can_try_song_detail(self) -> bool:
         return time.monotonic() >= self._song_detail_backoff_until
@@ -106,10 +133,8 @@ class GaanaPyClient:
                 timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
                 headers={
                     "Accept": "application/json",
-                    "User-Agent": (
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-                    ),
+                    "Accept-Language": "en-IN,hi-IN;q=0.9,en;q=0.8",
+                    "User-Agent": "Mozilla/5.0",
                     "Origin": "https://gaana.com",
                     "Referer": "https://gaana.com/",
                 },
@@ -343,7 +368,7 @@ class GaanaPyClient:
 
     async def _fetch_autosuggest(self, query: str) -> dict[str, Any]:
         norm_q = normalize_search_text(query) or query.strip().lower()
-        cache_key = f"gaana:autosuggest:v1:{norm_q}"
+        cache_key = f"gaana:autosuggest:v3:{self.region.lower()}:{norm_q}"
         cached = await self._cache_get(cache_key)
         if isinstance(cached, dict):
             return cached
@@ -353,10 +378,10 @@ class GaanaPyClient:
             async def _load() -> dict[str, Any]:
                 client = self._ensure_client()
                 encoded_query = quote_plus(query)
-                url = f"https://gaana.com/apiv2?country=IN&type=search&autocomplete=1&keyword={encoded_query}"
+                url = f"https://gaana.com/apiv2?country={self.region}&type=search&autocomplete=1&keyword={encoded_query}"
                 try:
                     raw = await self._call(
-                        client._safe_request("POST", url),
+                        client._safe_request("POST", url, headers=self._region_headers()),
                         context="search_autosuggest",
                     )
                     if isinstance(raw, dict) and "error" not in raw:
@@ -382,28 +407,35 @@ class GaanaPyClient:
         query: str,
         url_prefix: str,
         context: str,
-    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], dict[str, Any], bool]:
         client = self._ensure_client()
         encoded_query = quote_plus(query)
+        target_url = self._with_region(url_prefix + encoded_query)
         raw_search, autosuggest = await asyncio.gather(
-            self._call(client._safe_request("POST", url_prefix + encoded_query), context=context),
+            self._call(
+                client._safe_request("POST", target_url, headers=self._region_headers()),
+                context=context,
+            ),
             self._fetch_autosuggest(query),
         )
+        had_error = not isinstance(raw_search, dict) or "error" in raw_search
         gd: list[dict[str, Any]] = []
-        if isinstance(raw_search, dict) and "error" not in raw_search:
-            raw_gd = (raw_search.get("gr") or [{}])[0].get("gd", []) if raw_search.get("gr") else []
-            gd = [item for item in raw_gd if isinstance(item, dict)]
-        return gd, autosuggest if isinstance(autosuggest, dict) else {}
+        if not had_error:
+            raw_gr = raw_search.get("gr")
+            if isinstance(raw_gr, list) and raw_gr and isinstance(raw_gr[0], dict):
+                raw_gd = raw_gr[0].get("gd") or []
+                gd = [item for item in raw_gd if isinstance(item, dict)]
+        return gd, autosuggest if isinstance(autosuggest, dict) else {}, had_error
 
     async def search_songs(self, query: str, limit: int = 20) -> list[NormalizedSong]:
         norm_q = normalize_search_text(query) or query.strip().lower()
-        cache_key = f"gaana:search:songs:v2:{norm_q}:{limit}"
+        cache_key = f"gaana:search:songs:v4:{self.region.lower()}:{norm_q}:{limit}"
         cached = await self._cache_get(cache_key)
         if cached is not None:
             return [NormalizedSong.model_validate(item) for item in cached]
 
         client = self._ensure_client()
-        gd, autosuggest = await self._search_raw_entity(
+        gd, autosuggest, had_error = await self._search_raw_entity(
             query=query,
             url_prefix=client.api_endpoints.search_songs_url,
             context="search_songs",
@@ -415,24 +447,26 @@ class GaanaPyClient:
             entity_type="track",
             corrected_query=autosuggest.get("q") if isinstance(autosuggest, dict) else None,
             limit=limit,
+            regional_languages=self.regional_languages,
         )
         songs: list[NormalizedSong] = []
         for item in ranked:
             ns = await self._normalize_search_fallback_item(item)
             if ns:
                 songs.append(ns)
-        await self._cache_set(cache_key, [s.model_dump(mode="json") for s in songs], ttl=300 if songs else 120)
+        if songs or not had_error:
+            await self._cache_set(cache_key, [s.model_dump(mode="json") for s in songs], ttl=300 if songs else 120)
         return songs
 
     async def search_albums(self, query: str, limit: int = 20) -> list[NormalizedAlbum]:
         norm_q = normalize_search_text(query) or query.strip().lower()
-        cache_key = f"gaana:search:albums:v2:{norm_q}:{limit}"
+        cache_key = f"gaana:search:albums:v4:{self.region.lower()}:{norm_q}:{limit}"
         cached = await self._cache_get(cache_key)
         if cached is not None:
             return [NormalizedAlbum.model_validate(item) for item in cached]
 
         client = self._ensure_client()
-        gd, autosuggest = await self._search_raw_entity(
+        gd, autosuggest, had_error = await self._search_raw_entity(
             query=query,
             url_prefix=client.api_endpoints.search_albums_url,
             context="search_albums",
@@ -444,20 +478,22 @@ class GaanaPyClient:
             entity_type="album",
             corrected_query=autosuggest.get("q") if isinstance(autosuggest, dict) else None,
             limit=limit,
+            regional_languages=self.regional_languages,
         )
         albums = [a for item in ranked if (a := self._normalize_search_album_item(item)) is not None]
-        await self._cache_set(cache_key, [a.model_dump(mode="json") for a in albums], ttl=300 if albums else 120)
+        if albums or not had_error:
+            await self._cache_set(cache_key, [a.model_dump(mode="json") for a in albums], ttl=300 if albums else 120)
         return albums
 
     async def search_artists(self, query: str, limit: int = 20) -> list[NormalizedArtist]:
         norm_q = normalize_search_text(query) or query.strip().lower()
-        cache_key = f"gaana:search:artists:v2:{norm_q}:{limit}"
+        cache_key = f"gaana:search:artists:v4:{self.region.lower()}:{norm_q}:{limit}"
         cached = await self._cache_get(cache_key)
         if cached is not None:
             return [NormalizedArtist.model_validate(item) for item in cached]
 
         client = self._ensure_client()
-        gd, autosuggest = await self._search_raw_entity(
+        gd, autosuggest, had_error = await self._search_raw_entity(
             query=query,
             url_prefix=client.api_endpoints.search_artists_url,
             context="search_artists",
@@ -469,9 +505,11 @@ class GaanaPyClient:
             entity_type="artist",
             corrected_query=autosuggest.get("q") if isinstance(autosuggest, dict) else None,
             limit=limit,
+            regional_languages=self.regional_languages,
         )
         artists = [a for item in ranked if (a := self._normalize_search_artist_item(item)) is not None]
-        await self._cache_set(cache_key, [a.model_dump(mode="json") for a in artists], ttl=300 if artists else 120)
+        if artists or not had_error:
+            await self._cache_set(cache_key, [a.model_dump(mode="json") for a in artists], ttl=300 if artists else 120)
         return artists
 
     async def _normalize_trending_fallback_item(self, client: GaanaPy, record: dict[str, Any]) -> NormalizedSong | None:
@@ -540,7 +578,11 @@ class GaanaPyClient:
         client = self._ensure_client()
         if not self._can_try_song_detail():
             raise NotFoundError("Song not found.")
-        raw = await self._call(client.get_track_info([seokey]), context="get_song")
+        try:
+            raw = await self._call(client.get_track_info([seokey]), context="get_song")
+        except (UpstreamProviderError, UpstreamTimeoutError):
+            self._note_song_detail_empty()
+            raise NotFoundError("Song not found.")
         if isinstance(raw, dict) and "error" in raw:
             self._note_song_detail_empty()
             raise NotFoundError("Song not found.")
@@ -720,7 +762,7 @@ class GaanaPyClient:
         # Call albumDetail once directly so embedded tracks (with stream URLs) are preserved
         # without redundant songDetail requests.
         raw_detail = await self._call(
-            client._safe_request("POST", client.api_endpoints.album_details_url + seokey),
+            client._safe_request("POST", self._with_region(client.api_endpoints.album_details_url + seokey)),
             context="get_album",
         )
         if isinstance(raw_detail, dict) and "error" not in raw_detail and raw_detail.get("album"):
@@ -752,7 +794,7 @@ class GaanaPyClient:
 
         client = self._ensure_client()
         raw_detail = await self._call(
-            client._safe_request("POST", client.api_endpoints.artist_details_url + seokey),
+            client._safe_request("POST", self._with_region(client.api_endpoints.artist_details_url + seokey)),
             context="get_artist",
         )
         artist_list = raw_detail.get("artist") if isinstance(raw_detail, dict) else None
@@ -769,7 +811,7 @@ class GaanaPyClient:
         total_tracks: int | None = None
         if artist.artist_id:
             raw_list = await self._call(
-                client._safe_request("POST", client.api_endpoints.artist_top_tracks + artist.artist_id),
+                client._safe_request("POST", self._with_region(client.api_endpoints.artist_top_tracks + artist.artist_id)),
                 context="get_artist_tracks",
             )
             entities = raw_list.get("entities") if isinstance(raw_list, dict) else []
@@ -823,7 +865,7 @@ class GaanaPyClient:
         client = self._ensure_client()
         tracks: list[NormalizedSong] = []
         raw_detail = await self._call(
-            client._safe_request("POST", client.api_endpoints.playlist_details_url + seokey),
+            client._safe_request("POST", self._with_region(client.api_endpoints.playlist_details_url + seokey)),
             context="get_playlist",
         )
         if isinstance(raw_detail, dict) and "error" not in raw_detail and raw_detail.get("tracks"):
@@ -850,7 +892,7 @@ class GaanaPyClient:
         return playlist
 
     async def get_trending(self, language: str, limit: int = 20) -> list[NormalizedSong]:
-        cache_key = f"gaana:trending:{language.lower()}:{limit}"
+        cache_key = f"gaana:trending:{self.region.lower()}:{language.lower()}:{limit}"
         cached = await self._cache_get(cache_key)
         if cached is not None:
             return [NormalizedSong.model_validate(item) for item in cached]
@@ -859,8 +901,8 @@ class GaanaPyClient:
         raw_trending = await self._call(
             client._safe_request(
                 "POST",
-                client.api_endpoints.trending_url,
-                headers={"Cookie": f"__ul={language};"},
+                self._with_region(client.api_endpoints.trending_url),
+                headers=self._region_headers(language),
             ),
             context="get_trending",
         )
@@ -874,20 +916,23 @@ class GaanaPyClient:
         if not entities:
             return []
 
+        has_album_hints = any(self._extract_trending_album_seokey(e) for e in entities)
         seokeys = [str(e["seokey"]) for e in entities if e.get("seokey")]
         songs: list[NormalizedSong] = []
-        if seokeys and self._can_try_song_detail():
-            detailed = await self._call(client.get_track_info(seokeys), context="get_trending_detail")
-            if isinstance(detailed, list) and detailed:
-                songs = [
-                    s for item in detailed
-                    if isinstance(item, dict) and "error" not in item and (s := self.normalize_song(item))
-                ]
+        if seokeys and not has_album_hints and self._can_try_song_detail():
+            try:
+                detailed = await self._call(client.get_track_info(seokeys), context="get_trending_detail")
+                if isinstance(detailed, list) and detailed:
+                    songs = [
+                        s for item in detailed
+                        if isinstance(item, dict) and "error" not in item and (s := self.normalize_song(item))
+                    ]
+            except (NotFoundError, UpstreamProviderError, UpstreamTimeoutError):
+                songs = []
             if not songs:
                 self._note_song_detail_empty()
 
-        # If songDetail endpoint rejects requests, resolve full tracks (with stream URLs)
-        # via the already-accessible albumDetail endpoint, then fall back to summary items.
+        # Resolve full tracks (with stream URLs) via albumDetail, then fall back to summary items.
         if not songs:
             songs = await self._resolve_entities_via_albums(client, entities)
 
@@ -896,7 +941,7 @@ class GaanaPyClient:
         return songs
 
     async def get_new_releases(self, language: str, limit: int = 20) -> tuple[list[NormalizedSong], list[NormalizedAlbum]]:
-        cache_key = f"gaana:newreleases:{language.lower()}:{limit}"
+        cache_key = f"gaana:newreleases:{self.region.lower()}:{language.lower()}:{limit}"
         cached = await self._cache_get(cache_key)
         if cached is not None:
             tracks = [NormalizedSong.model_validate(item) for item in cached.get("tracks", [])]
@@ -905,7 +950,11 @@ class GaanaPyClient:
 
         client = self._ensure_client()
         raw_nr = await self._call(
-            client._safe_request("POST", client.api_endpoints.new_releases_url + language),
+            client._safe_request(
+                "POST",
+                self._with_region(client.api_endpoints.new_releases_url + language),
+                headers=self._region_headers(language),
+            ),
             context="get_new_releases",
         )
         if not isinstance(raw_nr, dict) or "error" in raw_nr:

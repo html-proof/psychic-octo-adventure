@@ -66,6 +66,7 @@ public class SettingsFragment extends Fragment {
         );
 
         binding.tvCurrentBackendUrl.setText("API: " + settings.getApiBaseUrl());
+        binding.tvRegionInfo.setText("Catalog Region: India (" + Constants.DEFAULT_REGION + ")");
         if (BuildConfig.ALLOW_DEBUG_SETTINGS) {
             binding.btnEditBackendUrl.setVisibility(View.VISIBLE);
             binding.btnEditBackendUrl.setOnClickListener(v -> showBackendUrlDialog());

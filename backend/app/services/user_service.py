@@ -29,7 +29,6 @@ from app.schemas.user import (
 )
 
 SUPPORTED_LANGUAGES: list[OnboardingLanguageOption] = [
-    OnboardingLanguageOption(code="en", name="English"),
     OnboardingLanguageOption(code="hi", name="Hindi"),
     OnboardingLanguageOption(code="pa", name="Punjabi"),
     OnboardingLanguageOption(code="ta", name="Tamil"),
@@ -39,25 +38,26 @@ SUPPORTED_LANGUAGES: list[OnboardingLanguageOption] = [
     OnboardingLanguageOption(code="bn", name="Bengali"),
     OnboardingLanguageOption(code="mr", name="Marathi"),
     OnboardingLanguageOption(code="gu", name="Gujarati"),
-    OnboardingLanguageOption(code="ur", name="Urdu"),
     OnboardingLanguageOption(code="bho", name="Bhojpuri"),
+    OnboardingLanguageOption(code="ur", name="Urdu"),
+    OnboardingLanguageOption(code="en", name="English"),
 ]
 
 SUPPORTED_GENRES: list[OnboardingGenreOption] = [
-    OnboardingGenreOption(slug="pop", name="Pop"),
     OnboardingGenreOption(slug="bollywood", name="Bollywood"),
+    OnboardingGenreOption(slug="romantic", name="Romantic"),
+    OnboardingGenreOption(slug="punjabi", name="Punjabi"),
+    OnboardingGenreOption(slug="party", name="Party"),
+    OnboardingGenreOption(slug="pop", name="Pop"),
     OnboardingGenreOption(slug="hip-hop", name="Hip Hop"),
-    OnboardingGenreOption(slug="rock", name="Rock"),
     OnboardingGenreOption(slug="indie", name="Indie"),
     OnboardingGenreOption(slug="classical", name="Classical"),
-    OnboardingGenreOption(slug="romantic", name="Romantic"),
-    OnboardingGenreOption(slug="workout", name="Workout"),
-    OnboardingGenreOption(slug="chill", name="Chill"),
-    OnboardingGenreOption(slug="electronic", name="Electronic"),
     OnboardingGenreOption(slug="devotional", name="Devotional"),
     OnboardingGenreOption(slug="folk", name="Folk"),
-    OnboardingGenreOption(slug="r-and-b", name="R&B"),
-    OnboardingGenreOption(slug="jazz", name="Jazz"),
+    OnboardingGenreOption(slug="sufi", name="Sufi"),
+    OnboardingGenreOption(slug="chill", name="Chill"),
+    OnboardingGenreOption(slug="workout", name="Workout"),
+    OnboardingGenreOption(slug="rock", name="Rock"),
 ]
 
 CURATED_ONBOARDING_ARTISTS: list[OnboardingArtistOption] = [
@@ -67,12 +67,16 @@ CURATED_ONBOARDING_ARTISTS: list[OnboardingArtistOption] = [
     OnboardingArtistOption(id="125", seokey="diljit-dosanjh", name="Diljit Dosanjh", language="Punjabi", genre="Pop"),
     OnboardingArtistOption(id="19", seokey="pritam", name="Pritam", language="Hindi", genre="Bollywood"),
     OnboardingArtistOption(id="44", seokey="anirudh-ravichander", name="Anirudh Ravichander", language="Tamil", genre="Electronic"),
+    OnboardingArtistOption(id="103", seokey="sid-sriram", name="Sid Sriram", language="Telugu", genre="Romantic"),
+    OnboardingArtistOption(id="91", seokey="ap-dhillon", name="AP Dhillon", language="Punjabi", genre="Hip Hop"),
+    OnboardingArtistOption(id="54", seokey="sonu-nigam", name="Sonu Nigam", language="Hindi", genre="Bollywood"),
+    OnboardingArtistOption(id="39741", seokey="jubin-nautiyal", name="Jubin Nautiyal", language="Hindi", genre="Romantic"),
+    OnboardingArtistOption(id="56", seokey="sunidhi-chauhan", name="Sunidhi Chauhan", language="Hindi", genre="Bollywood"),
+    OnboardingArtistOption(id="111", seokey="badshah", name="Badshah", language="Hindi", genre="Hip Hop"),
     OnboardingArtistOption(id="817522", seokey="jack-harlow", name="Jack Harlow", language="English", genre="Hip Hop"),
     OnboardingArtistOption(id="770", seokey="the-weeknd", name="The Weeknd", language="English", genre="R&B"),
     OnboardingArtistOption(id="849", seokey="taylor-swift", name="Taylor Swift", language="English", genre="Pop"),
     OnboardingArtistOption(id="188", seokey="coldplay", name="Coldplay", language="English", genre="Rock"),
-    OnboardingArtistOption(id="103", seokey="sid-sriram", name="Sid Sriram", language="Telugu", genre="Romantic"),
-    OnboardingArtistOption(id="91", seokey="ap-dhillon", name="AP Dhillon", language="Punjabi", genre="Hip Hop"),
 ]
 
 
@@ -109,6 +113,9 @@ class UserService:
         if language:
             lang_low = language.strip().lower()
             items = [a for a in items if a.language.lower() == lang_low]
+        else:
+            # Default to Indian artists unless English/international is explicitly requested.
+            items = [a for a in items if a.language.lower() != "english"]
         if genre:
             genre_low = genre.strip().lower()
             items = [a for a in items if a.genre.lower() == genre_low]

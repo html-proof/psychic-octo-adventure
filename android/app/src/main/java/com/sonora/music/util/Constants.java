@@ -1,7 +1,13 @@
 package com.sonora.music.util;
 
+import java.util.Locale;
+
 public final class Constants {
     private Constants() {}
+
+    public static final String DEFAULT_REGION = "IN";
+    public static final String DEFAULT_LANGUAGE = "Hindi";
+    public static final Locale LOCALE_INDIA = Locale.forLanguageTag("en-IN");
 
     public static final String QUALITY_VERY_HIGH = "very_high_quality";
     public static final String QUALITY_HIGH = "high_quality";

@@ -282,3 +282,149 @@ async def test_gaanapy_client_search_shares_singleflight_autosuggest_and_skips_n
     assert len(songs2) == 1
     assert len(albums2) == 1
     assert artists2 == []
+    assert all("country=IN" in url for url in stub.calls)
+
+
+def test_indian_region_tiebreaker_prefers_indian_catalog_for_ambiguous_titles():
+    items = [
+        {
+            "id": 1,
+            "ti": "Love Story",
+            "sti": "Artist Intl",
+            "seo": "love-story-intl",
+            "scoreF": 50000.0,
+            "boostValue": 90.0,
+            "language": "Spanish",
+        },
+        {
+            "id": 2,
+            "ti": "Love Story",
+            "sti": "Artist IN",
+            "seo": "love-story-hindi",
+            "scoreF": 50000.0,
+            "boostValue": 90.0,
+            "language": "Hindi",
+        },
+    ]
+    ranked = merge_and_rank_candidates(
+        "love story",
+        primary_items=items,
+        entity_type="track",
+        limit=5,
+    )
+    assert ranked[0]["seo"] == "love-story-hindi"
+
+
+@pytest.mark.asyncio
+async def test_gaanapy_client_enforces_indian_region_on_trending():
+    captured: list[tuple[str, dict]] = []
+
+    class TrendingStub:
+        class api_endpoints:
+            trending_url = "https://gaana.com/apiv2?type=miscTrendingSongs"
+            song_details_url = "https://gaana.com/apiv2?type=songDetail&seokey="
+
+        async def _safe_request(self, method: str, url: str, **kwargs):
+            captured.append((url, kwargs.get("headers") or {}))
+            return {"entities": []}
+
+    client = GaanaPyClient(cache=CacheBackend(), gaanapy_instance=TrendingStub(), region="IN")  # type: ignore[arg-type]
+    await client.get_trending("Hindi", limit=10)
+    assert len(captured) == 1
+    url, headers = captured[0]
+    assert "country=IN" in url
+    assert "country=IN" in headers.get("Cookie", "")
+    assert "__ul=Hindi" in headers.get("Cookie", "")
+    assert "en-IN" in headers.get("Accept-Language", "")
+
+
+def test_broad_genre_and_discovery_queries_filter_out_us_and_euro_songs():
+    workout_items = [
+        {"id": 1, "ti": "Wipe Down Workout", "sti": "Cenzial Moments", "seo": "wipe-down-workout", "language": "English", "boostValue": 70.0},
+        {"id": 2, "ti": "Garmi (feat. Varun Dhawan)", "sti": "Badshah, Neha Kakkar", "seo": "garmi", "language": "Hindi", "hf": 1, "boostValue": 145.7, "tags": ["Western", "Party"]},
+        {"id": 3, "ti": "Pehli Baar", "sti": "Sukriti Kakar", "seo": "pehli-baar", "language": "Hindi", "boostValue": 143.3, "tags": ["Party", "Happy"]},
+    ]
+    ranked_workout = merge_and_rank_candidates("workout", primary_items=workout_items, entity_type="track", limit=10)
+    assert [x["seo"] for x in ranked_workout] == ["garmi", "pehli-baar"]
+
+    rnb_items = [
+        {"id": 10, "ti": "I Align With Prosperity Affirmations R&B", "sti": "Law Of Attraction", "seo": "affirmations-rnb", "language": "English", "boostValue": 40.0},
+        {"id": 11, "ti": "Raabta", "sti": "Pritam, Arijit Singh", "seo": "raabta", "language": "Hindi", "hf": 1, "boostValue": 138.1, "tags": ["Romance", "Indian"]},
+        {"id": 12, "ti": "Jhoom (R&B Mix)", "sti": "Ali Zafar", "seo": "jhoom-rnb", "language": "Hindi", "boostValue": 88.3, "tags": ["Romance"]},
+        {"id": 13, "ti": "Rab Kare", "sti": "Udit Narayan", "seo": "rab-kare", "language": "Hindi", "boostValue": 119.7, "tags": ["Bollywood"]},
+    ]
+    ranked_rnb = merge_and_rank_candidates("r&b", primary_items=rnb_items, entity_type="track", limit=10)
+    assert len(ranked_rnb) == 3
+    assert "affirmations-rnb" not in [x["seo"] for x in ranked_rnb]
+    assert all(x["language"] == "Hindi" for x in ranked_rnb)
+
+
+def test_explicit_foreign_song_and_language_queries_still_work():
+    shape_items = [
+        {"id": 1, "ti": "Shape of You", "sti": "Ed Sheeran", "seo": "shape-of-you", "language": "English", "hf": 1, "boostValue": 135.7},
+        {"id": 2, "ti": "Shape Of You Hindi Cover", "sti": "Random", "seo": "shape-hindi", "language": "Hindi", "boostValue": 30.0},
+    ]
+    ranked_exact = merge_and_rank_candidates("shape of you", primary_items=shape_items, entity_type="track", limit=5)
+    assert ranked_exact[0]["seo"] == "shape-of-you"
+
+    english_items = [
+        {"id": 3, "ti": "London", "sti": "Tinie Tempah", "seo": "london", "language": "English", "boostValue": 60.0},
+    ]
+    ranked_explicit = merge_and_rank_candidates("english songs", primary_items=english_items, entity_type="track", limit=5)
+    assert ranked_explicit[0]["seo"] == "london"
+
+
+def test_onboarding_defaults_are_indian_first():
+    from app.services.user_service import SUPPORTED_GENRES, SUPPORTED_LANGUAGES, UserService
+
+    assert SUPPORTED_LANGUAGES[0].name == "Hindi"
+    assert all(g.slug not in ("r-and-b", "jazz") for g in SUPPORTED_GENRES)
+    default_artists = UserService(None).get_onboarding_artists()  # type: ignore[arg-type]
+    assert len(default_artists) > 0
+    assert all(a.language != "English" for a in default_artists)
+    en_artists = UserService(None).get_onboarding_artists(language="English")  # type: ignore[arg-type]
+    assert len(en_artists) > 0
+
+
+@pytest.mark.asyncio
+async def test_search_does_not_cache_empty_results_on_upstream_error():
+    cache = CacheBackend()
+    calls = 0
+
+    class FlakyStub:
+        class api_endpoints:
+            search_songs_url = "https://mock/search?secType=track&keyword="
+
+        async def _safe_request(self, method: str, url: str, **kwargs):
+            nonlocal calls
+            if "autocomplete=1" in url:
+                return {}
+            calls += 1
+            if calls == 1:
+                return {"error": "Unable to find any results!"}
+            return {
+                "gr": [
+                    {
+                        "ty": "Track",
+                        "gd": [
+                            {
+                                "id": 1,
+                                "ti": "Kesariya",
+                                "sti": "Arijit Singh",
+                                "seo": "kesariya",
+                                "language": "Hindi",
+                                "hf": 1,
+                                "boostValue": 131.6,
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    client = GaanaPyClient(cache=cache, gaanapy_instance=FlakyStub())  # type: ignore[arg-type]
+    first = await client.search_songs("kesariya", limit=5)
+    assert first == []
+    second = await client.search_songs("kesariya", limit=5)
+    assert len(second) == 1
+    assert second[0].title == "Kesariya"
+    assert calls == 2

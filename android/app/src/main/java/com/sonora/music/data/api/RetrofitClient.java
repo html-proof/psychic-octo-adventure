@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 import com.sonora.music.BuildConfig;
 import com.sonora.music.data.local.SecureTokenStore;
 import com.sonora.music.data.local.SettingsManager;
+import com.sonora.music.util.Constants;
 
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -46,6 +47,8 @@ public class RetrofitClient {
                     Request req = chain.request().newBuilder()
                             .header("X-Request-ID", UUID.randomUUID().toString())
                             .header("Accept", "application/json")
+                            .header("X-Region", Constants.DEFAULT_REGION)
+                            .header("Accept-Language", "en-IN,hi-IN;q=0.9,en;q=0.8")
                             .build();
                     return chain.proceed(req);
                 })

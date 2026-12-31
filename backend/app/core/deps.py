@@ -27,7 +27,14 @@ def extract_bearer_token(authorization: str | None) -> str | None:
 def get_gaanapy_client(request: Request) -> GaanaPyClient:
     client = getattr(request.app.state, "gaanapy_client", None)
     if client is None:
-        client = GaanaPyClient()
+        cfg = get_settings()
+        client = GaanaPyClient(
+            provider=cfg.gaanapy_default_provider,
+            timeout_seconds=cfg.gaanapy_timeout_seconds,
+            region=cfg.default_region,
+            default_language=cfg.default_language,
+            regional_languages=cfg.indian_language_set,
+        )
         request.app.state.gaanapy_client = client
     return client
 

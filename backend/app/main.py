@@ -47,6 +47,9 @@ def create_app(
                 provider=cfg.gaanapy_default_provider,
                 timeout_seconds=cfg.gaanapy_timeout_seconds,
                 cache=cache,
+                region=cfg.default_region,
+                default_language=cfg.default_language,
+                regional_languages=cfg.indian_language_set,
             )
             await provider.start()
             app.state.gaanapy_client = provider
@@ -91,7 +94,7 @@ def create_app(
         allow_origins=cfg.cors_origin_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Region", "Accept-Language"],
         expose_headers=["X-Request-ID"],
     )
 

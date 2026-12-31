@@ -1,7 +1,6 @@
 package com.sonora.music.util;
 
 import java.util.Calendar;
-import java.util.Locale;
 
 public final class TimeFormatter {
     private TimeFormatter() {}
@@ -18,9 +17,9 @@ public final class TimeFormatter {
         long minutes = (totalSeconds % 3600) / 60;
         long seconds = totalSeconds % 60;
         if (hours > 0) {
-            return String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds);
+            return String.format(Constants.LOCALE_INDIA, "%d:%02d:%02d", hours, minutes, seconds);
         }
-        return String.format(Locale.US, "%d:%02d", minutes, seconds);
+        return String.format(Constants.LOCALE_INDIA, "%d:%02d", minutes, seconds);
     }
 
     public static String formatListeningTime(double totalSeconds) {

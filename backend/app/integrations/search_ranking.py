@@ -153,6 +153,11 @@ def _score_against_query(
     if cand.entity_type == "artist" and raw_artist.strip().lower() == "artist":
         raw_artist = ""
     raw_seo = str(item.get("seo") or item.get("seokey") or "").replace("-", " ")
+    raw_tags = item.get("tags")
+    tag_parts = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else []
+    if item.get("cat"):
+        tag_parts.append(str(item["cat"]))
+    tag_token_set = set(tokenize(normalize_search_text(" ".join(tag_parts))))
 
     title_norm = normalize_search_text(raw_title)
     title_clean = clean_main_title(raw_title) or title_norm
@@ -167,10 +172,11 @@ def _score_against_query(
     seo_norm = normalize_search_text(raw_seo)
     seo_token_set = set(tokenize(seo_norm))
 
-    combined_token_set = title_token_set | artist_token_set | seo_token_set
+    combined_token_set = title_token_set | artist_token_set | seo_token_set | tag_token_set
 
     matched_title = sum(1 for tok in q_tokens if tok in title_token_set)
     matched_artist = sum(1 for tok in q_tokens if tok in artist_token_set)
+    matched_tags = sum(1 for tok in q_tokens if tok in tag_token_set)
     matched_combined = sum(1 for tok in q_tokens if tok in combined_token_set)
 
     score = 0.0
@@ -246,6 +252,8 @@ def _score_against_query(
     if q_tokens:
         a_ratio = matched_artist / len(q_tokens)
         score += 260.0 * a_ratio
+        if matched_tags:
+            score += 110.0 * (matched_tags / len(q_tokens))
         if len(q_tokens) >= 2 and matched_combined == len(q_tokens) and matched_title > 0 and matched_artist > 0:
             # Multi-concept query matching BOTH song/album and artist (e.g. "arijit kesariya")
             score += 220.0
@@ -267,16 +275,198 @@ def _score_against_query(
     return score, matched_combined
 
 
+DEFAULT_INDIAN_LANGUAGES = frozenset({
+    "hindi",
+    "punjabi",
+    "tamil",
+    "telugu",
+    "malayalam",
+    "kannada",
+    "bengali",
+    "marathi",
+    "gujarati",
+    "haryanvi",
+    "bhojpuri",
+    "rajasthani",
+    "urdu",
+    "odia",
+    "assamese",
+    "santali",
+    "konkani",
+    "kashmiri",
+    "sindhi",
+    "manipuri",
+    "maithili",
+    "dogri",
+    "sanskrit",
+})
+
+_EXPLICIT_FOREIGN_TOKENS = frozenset({
+    "english",
+    "usa",
+    "us",
+    "american",
+    "euro",
+    "europe",
+    "european",
+    "uk",
+    "british",
+    "international",
+    "western",
+    "hollywood",
+    "spanish",
+    "latin",
+    "korean",
+    "kpop",
+    "japanese",
+    "jpop",
+    "french",
+    "german",
+    "italian",
+    "russian",
+    "arabic",
+    "turkish",
+    "portuguese",
+    "afrobeats",
+    "billboard",
+})
+_EXPLICIT_FOREIGN_PHRASES = ("k pop", "j pop")
+
+_GENRE_OR_DISCOVERY_TOKENS = frozenset({
+    "trending",
+    "viral",
+    "hits",
+    "hit",
+    "top",
+    "best",
+    "popular",
+    "new",
+    "latest",
+    "song",
+    "songs",
+    "music",
+    "workout",
+    "gym",
+    "party",
+    "dance",
+    "chill",
+    "sad",
+    "romantic",
+    "romance",
+    "love",
+    "pop",
+    "rock",
+    "hip",
+    "hop",
+    "rap",
+    "edm",
+    "electronic",
+    "r",
+    "b",
+    "rnb",
+    "jazz",
+    "indie",
+    "classical",
+    "devotional",
+    "bhakti",
+    "sufi",
+    "ghazal",
+    "folk",
+    "bollywood",
+    "tollywood",
+    "kollywood",
+    "lofi",
+    "retro",
+    "mashup",
+    "50",
+    "100",
+    "hindi",
+    "punjabi",
+    "tamil",
+    "telugu",
+    "malayalam",
+    "kannada",
+    "bengali",
+    "marathi",
+    "gujarati",
+    "haryanvi",
+    "bhojpuri",
+})
+
+
+def extract_item_language(item: dict[str, Any]) -> str:
+    lang_val = str(item.get("language") or "").strip().lower()
+    if not lang_val and isinstance(item.get("lang"), list) and item["lang"]:
+        lang_val = str(item["lang"][0] or "").strip().lower()
+    return lang_val
+
+
+def extract_item_tags(item: dict[str, Any]) -> set[str]:
+    raw_tags = item.get("tags")
+    tags = {str(t).strip().lower() for t in raw_tags if t} if isinstance(raw_tags, list) else set()
+    if item.get("cat"):
+        tags.add(str(item["cat"]).strip().lower())
+    return tags
+
+
+def is_indian_item(
+    item: dict[str, Any],
+    regional_languages: set[str] | frozenset[str] | None,
+) -> bool:
+    if not regional_languages:
+        return True
+    lang = extract_item_language(item)
+    if lang:
+        return lang in regional_languages
+    tags = extract_item_tags(item)
+    return bool(tags & {"indian", "bollywood", "desi", "tollywood", "kollywood", "bhakti"})
+
+
+def query_requests_foreign_catalog(query: str) -> bool:
+    q_norm = normalize_search_text(query)
+    if any(phrase in q_norm for phrase in _EXPLICIT_FOREIGN_PHRASES):
+        return True
+    return bool(set(tokenize(q_norm)) & _EXPLICIT_FOREIGN_TOKENS)
+
+
+def is_broad_discovery_query(q_tokens: list[str]) -> bool:
+    if not q_tokens:
+        return False
+    return all(tok in _GENRE_OR_DISCOVERY_TOKENS for tok in q_tokens)
+
+
+def is_canonical_exact_match(query: str, cand: SearchCandidate) -> bool:
+    q_norm = normalize_search_text(query)
+    if not q_norm:
+        return False
+    item = cand.item
+    hf = item.get("hf") in (1, "1", True)
+    boost = _to_float(item.get("boostValue"))
+    if not hf and boost < 100.0:
+        return False
+    raw_title = str(item.get("ti") or item.get("title") or item.get("name") or "")
+    title_norm = normalize_search_text(raw_title)
+    title_clean = clean_main_title(raw_title) or title_norm
+    if title_clean == q_norm or title_norm == q_norm:
+        return True
+    if cand.entity_type != "artist":
+        artist_list = split_artists(str(item.get("sti") or item.get("artists") or ""))
+        if q_norm in artist_list:
+            return True
+    return False
+
+
 def score_search_candidate(
     query: str,
     cand: SearchCandidate,
     *,
     preferred_languages: set[str] | None = None,
+    regional_languages: set[str] | frozenset[str] | None = DEFAULT_INDIAN_LANGUAGES,
 ) -> float:
     """
     Compute final ranking score combining exact/fuzzy text relevance, Gaana's
-    popularity signals (hf, boostValue, scoreF), autosuggest verification, and
-    hygiene penalties for covers/teasers/unrelated compilations.
+    popularity signals (hf, boostValue, scoreF), autosuggest verification,
+    Indian-region catalog priority, and hygiene penalties for covers/teasers/spam.
     """
     item = cand.item
     q_norm = normalize_search_text(query)
@@ -302,20 +492,27 @@ def score_search_candidate(
     boost = _to_float(item.get("boostValue"))
     score_f = _to_float(item.get("scoreF"))
     hit_flag = item.get("hf") in (1, "1", True)
+    allows_foreign = query_requests_foreign_catalog(query)
+    broad_query = is_broad_discovery_query(q_tokens)
+    item_indian = is_indian_item(item, regional_languages)
+    item_lang = extract_item_language(item)
+    item_tags = extract_item_tags(item)
 
     is_compilation = cand.entity_type == "album" and any(
         phrase in title_norm and phrase not in q_norm for phrase in _COMPILATION_NOISE_PHRASES
     )
 
     if matched_count == 0:
-        # Upstream returned an item via collaborative filtering (e.g. "Aashiqui 2" album for "Tum Hi Ho").
-        # Only reward if Gaana's autosuggest promoted it with strong popularity and it is not a generic compilation.
-        if cand.from_autosuggest and boost >= 115.0 and not is_compilation:
+        if broad_query and item_indian:
+            # Genre/mood/discovery searches (e.g. "workout", "r&b", "trending") match Gaana tags
+            # even when the keyword is absent from the song title — trust Indian catalog hits.
+            text_score += 90.0
+        elif cand.from_autosuggest and boost >= 115.0 and not is_compilation:
             text_score += 170.0
         else:
             text_score -= 360.0
 
-    if is_compilation and matched_count == 0:
+    if is_compilation and matched_count == 0 and not broad_query:
         text_score -= 140.0
 
     # Popularity & hit signals
@@ -342,12 +539,18 @@ def score_search_candidate(
             if unwanted_tokens:
                 version_penalty += 105.0
 
-    # Subtle language affinity tie-breaker if user preference is known
+    # Strong Indian-region catalog priority (unless user explicitly requested foreign music
+    # or this item is a canonical exact hit for a specific non-broad song/artist search).
     lang_bonus = 0.0
-    if preferred_languages:
-        item_lang = str(item.get("language") or "").strip().lower()
-        if item_lang and item_lang in preferred_languages:
-            lang_bonus = 18.0
+    if regional_languages and not allows_foreign:
+        if item_indian:
+            lang_bonus += 220.0
+        elif (item_lang or ("international" in item_tags)) and not (
+            not broad_query and is_canonical_exact_match(query, cand)
+        ):
+            lang_bonus -= 260.0
+    if item_lang and preferred_languages and item_lang in preferred_languages:
+        lang_bonus += 30.0
 
     rank_tiebreaker = max(0, 30 - cand.upstream_rank) * 0.8
     return text_score + pop_score + lang_bonus + rank_tiebreaker - version_penalty
@@ -385,6 +588,7 @@ def merge_and_rank_candidates(
     corrected_query: str | None = None,
     limit: int = 20,
     preferred_languages: set[str] | None = None,
+    regional_languages: set[str] | frozenset[str] | None = DEFAULT_INDIAN_LANGUAGES,
 ) -> list[dict[str, Any]]:
     """
     Merge raw secType results with Gaana autosuggest items for `entity_type`
@@ -443,6 +647,7 @@ def merge_and_rank_candidates(
                 query,
                 cand,
                 preferred_languages=preferred_languages,
+                regional_languages=regional_languages,
             ),
             cand,
         )
@@ -451,9 +656,9 @@ def merge_and_rank_candidates(
     scored.sort(key=lambda pair: pair[0], reverse=True)
 
     # Deduplicate identical canonical duplicates (e.g. duplicate uploads of same title + artist)
-    results: list[dict[str, Any]] = []
+    deduped: list[tuple[float, SearchCandidate]] = []
     seen_canonical: set[tuple[str, str]] = set()
-    for _score, cand in scored:
+    for score, cand in scored:
         item = cand.item
         raw_title = str(item.get("ti") or item.get("title") or item.get("name") or "")
         raw_artist = str(item.get("sti") or item.get("artists") or "")
@@ -467,8 +672,22 @@ def merge_and_rank_candidates(
             continue
         if dedupe_key[0]:
             seen_canonical.add(dedupe_key)
-        results.append(item)
-        if len(results) >= limit:
-            break
+        deduped.append((score, cand))
 
-    return results
+    # Strict Indian-region filter: suppress US/Euro songs & albums on discovery/genre/ambiguous
+    # queries unless the user explicitly searched for foreign music or a specific canonical
+    # foreign track/artist that has no Indian exact match.
+    selected = deduped
+    if regional_languages and not query_requests_foreign_catalog(query):
+        indian_only = [pair for pair in deduped if is_indian_item(pair[1].item, regional_languages)]
+        foreign_only = [pair for pair in deduped if not is_indian_item(pair[1].item, regional_languages)]
+        q_tokens = tokenize(normalize_search_text(query))
+        if is_broad_discovery_query(q_tokens) and indian_only:
+            selected = indian_only
+        elif len(indian_only) >= 3:
+            has_indian_exact = any(is_canonical_exact_match(query, cand) for _, cand in indian_only)
+            has_foreign_exact = any(is_canonical_exact_match(query, cand) for _, cand in foreign_only)
+            if has_indian_exact or not has_foreign_exact:
+                selected = indian_only
+
+    return [cand.item for _, cand in selected[:limit]]

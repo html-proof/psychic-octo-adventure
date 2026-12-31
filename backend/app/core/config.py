@@ -49,9 +49,16 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    # GaanaPy upstream provider
+    # GaanaPy upstream provider & region
     gaanapy_timeout_seconds: float = 20.0
     gaanapy_default_provider: str = "gaana"
+    default_region: str = "IN"
+    default_language: str = "Hindi"
+    indian_catalog_languages: str = (
+        "Hindi,Punjabi,Tamil,Telugu,Malayalam,Kannada,Bengali,"
+        "Marathi,Gujarati,Haryanvi,Bhojpuri,Rajasthani,Urdu,Odia,Assamese,"
+        "Santali,Konkani,Kashmiri,Sindhi,Manipuri,Maithili,Dogri,Sanskrit"
+    )
 
     # Playback validation safeguards
     playback_max_clock_skew_seconds: float = 5.0
@@ -77,6 +84,14 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @property
+    def indian_language_set(self) -> set[str]:
+        return {
+            lang.strip().lower()
+            for lang in self.indian_catalog_languages.split(",")
+            if lang.strip()
+        }
 
     @property
     def cors_origin_list(self) -> List[str]:
