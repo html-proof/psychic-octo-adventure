@@ -1,3 +1,6 @@
+import base64
+import binascii
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -62,12 +65,58 @@ class FirebaseTokenVerifier:
             return "configured"
         return self._init_error or "not_configured"
 
+    @staticmethod
+    def _parse_inline_service_account(raw_value: str) -> dict[str, Any] | None:
+        text = raw_value.strip()
+        if not text:
+            return None
+        if not text.startswith("{"):
+            try:
+                text = base64.b64decode(text, validate=True).decode("utf-8").strip()
+            except (binascii.Error, UnicodeDecodeError):
+                return None
+        if not text.startswith("{"):
+            return None
+        try:
+            parsed = json.loads(text)
+            return parsed if isinstance(parsed, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+    @staticmethod
+    def _resolve_credential_file(cred_path: str | None) -> Path | None:
+        candidates: list[Path] = []
+        if cred_path:
+            raw_path = Path(cred_path)
+            candidates.append(raw_path)
+            if not raw_path.is_absolute():
+                candidates.append(Path(__file__).resolve().parents[2] / raw_path)
+            # Render mounts Secret Files under /etc/secrets/<filename>
+            candidates.append(Path("/etc/secrets") / raw_path.name)
+        else:
+            candidates.extend(
+                [
+                    Path("/etc/secrets/serviceAccountKey.json"),
+                    Path("/etc/secrets/firebase-service-account.json"),
+                    Path(__file__).resolve().parents[2] / "secrets" / "serviceAccountKey.json",
+                    Path(__file__).resolve().parents[2] / "secrets" / "firebase-service-account.json",
+                ]
+            )
+        for candidate in candidates:
+            try:
+                if candidate.is_file():
+                    return candidate
+            except OSError:
+                continue
+        return None
+
     def initialize(self) -> bool:
         """Initialize Firebase Admin SDK once if credentials are available."""
         if self._initialized and self._app is not None:
             return True
 
         cred_path = self._settings.firebase_credentials_path
+        cred_json = self._settings.firebase_credentials_json
         project_id = self._settings.firebase_project_id
         app_name = "music_backend_app"
 
@@ -85,23 +134,37 @@ class FirebaseTokenVerifier:
             options["projectId"] = project_id
 
         try:
-            if cred_path:
-                resolved = Path(cred_path)
-                if not resolved.is_absolute() and not resolved.is_file():
-                    backend_relative = Path(__file__).resolve().parents[2] / cred_path
-                    if backend_relative.is_file():
-                        resolved = backend_relative
-                if not resolved.is_file():
-                    self._init_error = "credentials_file_missing"
-                    logger.warning(
-                        "FIREBASE_CREDENTIALS_PATH points to a non-existent file. "
-                        "Firebase authentication will return 503 until configured."
+            # 1. Inline JSON or base64 JSON (recommended for Render / cloud env vars)
+            inline_source = cred_json or (
+                cred_path if cred_path and cred_path.strip().startswith("{") else None
+            )
+            if inline_source:
+                raw_meta = self._parse_inline_service_account(inline_source)
+                if raw_meta is None:
+                    self._init_error = "invalid_credentials_json"
+                    logger.error("FIREBASE_CREDENTIALS_JSON is not valid JSON or base64-encoded JSON.")
+                    return False
+                if "project_info" in raw_meta and raw_meta.get("type") != "service_account":
+                    self._init_error = "wrong_credential_file_type_client_config"
+                    logger.error(
+                        "FIREBASE_CREDENTIALS_JSON appears to be a client google-services.json file, "
+                        "not a Firebase Admin SDK service account JSON (type='service_account')."
                     )
                     return False
-                import json as _json
+                if "projectId" not in options and isinstance(raw_meta.get("project_id"), str):
+                    options["projectId"] = raw_meta["project_id"]
+                cred = credentials.Certificate(raw_meta)
+                self._app = firebase_admin.initialize_app(cred, options=options or None, name=app_name)
+                self._initialized = True
+                self._init_error = None
+                logger.info("Firebase Admin SDK initialized from FIREBASE_CREDENTIALS_JSON.")
+                return True
 
+            # 2. Local or Render Secret File (/etc/secrets/...)
+            resolved = self._resolve_credential_file(cred_path)
+            if resolved is not None:
                 try:
-                    raw_meta = _json.loads(resolved.read_text(encoding="utf-8"))
+                    raw_meta = json.loads(resolved.read_text(encoding="utf-8"))
                 except Exception:
                     raw_meta = {}
                 if isinstance(raw_meta, dict) and "project_info" in raw_meta and raw_meta.get("type") != "service_account":
@@ -111,12 +174,22 @@ class FirebaseTokenVerifier:
                         "not a Firebase Admin SDK service account JSON (type='service_account')."
                     )
                     return False
+                if "projectId" not in options and isinstance(raw_meta, dict) and isinstance(raw_meta.get("project_id"), str):
+                    options["projectId"] = raw_meta["project_id"]
                 cred = credentials.Certificate(str(resolved))
                 self._app = firebase_admin.initialize_app(cred, options=options or None, name=app_name)
                 self._initialized = True
                 self._init_error = None
                 logger.info("Firebase Admin SDK initialized from service account certificate.")
                 return True
+
+            if cred_path:
+                self._init_error = "credentials_file_missing"
+                logger.warning(
+                    "FIREBASE_CREDENTIALS_PATH points to a non-existent file. "
+                    "Firebase authentication will return 503 until configured."
+                )
+                return False
 
             if os.environ.get("GOOGLE_APPLICATION_CREDENTIALS") or os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"):
                 cred = credentials.ApplicationDefault()
@@ -129,8 +202,8 @@ class FirebaseTokenVerifier:
             self._init_error = "credentials_not_configured"
             logger.warning(
                 "Firebase Admin SDK credentials are not configured. "
-                "Protected endpoints will fail closed with 503 until FIREBASE_CREDENTIALS_PATH "
-                "(or GOOGLE_APPLICATION_CREDENTIALS / FIREBASE_AUTH_EMULATOR_HOST) is set."
+                "Protected endpoints will fail closed with 503 until FIREBASE_CREDENTIALS_PATH, "
+                "FIREBASE_CREDENTIALS_JSON, GOOGLE_APPLICATION_CREDENTIALS, or FIREBASE_AUTH_EMULATOR_HOST is set."
             )
             return False
         except Exception as exc:

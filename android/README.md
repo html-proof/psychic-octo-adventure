@@ -18,10 +18,10 @@ Native Android (100% Java + XML + Material 3) music streaming application connec
    - Android emulator loopback URL (debug default): `http://10.0.2.2:8001/api/v1/`
    - You can override the API base URL at build time via `-PAPI_BASE_URL=https://your-host/api/v1/` or in **Profile → Settings → Change API base URL (Debug)**.
 2. **Configure Firebase Google Sign-In:**
-   - Download `google-services.json` from Firebase Console (Android app package `com.sonora.music.debug` for debug or `com.sonora.music` for release).
+   - Download `google-services.json` from Firebase Console (Android app package `com.sonora.music`, with your debug/release SHA-1 registered and **Authentication → Sign-in method → Google** enabled).
    - Place it at `android/app/google-services.json` (gitignored).
    - Gradle automatically applies `com.google.gms.google-services` when the file exists.
-   - Ensure the FastAPI backend `.env` sets `FIREBASE_CREDENTIALS_PATH` pointing to your service-account JSON and `/ready` reports `"firebase_auth": "configured"`.
+   - For the FastAPI backend: locally set `FIREBASE_CREDENTIALS_PATH=./secrets/serviceAccountKey.json` in `backend/.env`; on **Render**, set `FIREBASE_CREDENTIALS_JSON` (paste raw JSON or base64 of your service-account key) or upload a Secret File named `serviceAccountKey.json` under `/etc/secrets/` so `/ready` reports `"firebase_auth": "configured"`.
 3. **Build & test:**
    ```powershell
    cd android

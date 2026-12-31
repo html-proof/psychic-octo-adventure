@@ -16,7 +16,9 @@
     <string name="continue_with_google">Continue with Google</string>
     <string name="signing_in">Signing you in…</string>
     <string name="login_cancelled">Google Sign-In was cancelled.</string>
-    <string name="firebase_not_configured_client">Firebase Android config (google-services.json) is missing. Add it to android/app/google-services.json to enable live Google Sign-In.</string>
+    <string name="firebase_not_configured_client">Firebase Android config (google-services.json) is missing. Register package com.sonora.music in Firebase Console and save google-services.json to android/app/google-services.json.</string>
+    <string name="firebase_missing_web_client_id">Google Sign-In Web Client ID (default_web_client_id) is missing from google-services.json. Enable Google under Firebase Console → Authentication → Sign-in method and re-download google-services.json.</string>
+    <string name="firebase_sha1_mismatch">Google Sign-In failed (code 10: developer error). Add your debug keystore SHA-1 fingerprint to Firebase Console → Project settings → Android app (com.sonora.music) and update google-services.json.</string>
     <string name="browse_catalog_preview">Explore catalog without signing in</string>
 
     <!-- Onboarding -->

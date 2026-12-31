@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     # Firebase Admin SDK
     firebase_project_id: str | None = None
     firebase_credentials_path: str | None = None
+    firebase_credentials_json: str | None = None
     firebase_check_revoked: bool = False
     enforce_logout_token_cutoff: bool = True
 
@@ -63,7 +64,14 @@ class Settings(BaseSettings):
     default_page_size: int = 20
     max_page_size: int = 100
 
-    @field_validator("firebase_credentials_path", "redis_url", "firebase_project_id", "supabase_url", mode="before")
+    @field_validator(
+        "firebase_credentials_path",
+        "firebase_credentials_json",
+        "redis_url",
+        "firebase_project_id",
+        "supabase_url",
+        mode="before",
+    )
     @classmethod
     def _empty_str_to_none(cls, value):
         if isinstance(value, str) and not value.strip():

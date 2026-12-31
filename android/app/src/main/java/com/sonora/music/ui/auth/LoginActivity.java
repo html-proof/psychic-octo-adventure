@@ -18,6 +18,7 @@ import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
+import com.sonora.music.BuildConfig;
 import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.repository.AuthRepository;
@@ -55,6 +56,8 @@ public class LoginActivity extends AppCompatActivity {
                     setLoading(false);
                     if (e.getStatusCode() == 12501) {
                         showError(getString(R.string.login_cancelled));
+                    } else if (e.getStatusCode() == 10) {
+                        showError(getString(R.string.firebase_sha1_mismatch));
                     } else {
                         showError("Google Sign-In failed (code " + e.getStatusCode() + ").");
                     }
@@ -77,7 +80,7 @@ public class LoginActivity extends AppCompatActivity {
                     .build();
             googleSignInClient = GoogleSignIn.getClient(this, gso);
         } else {
-            showError(getString(R.string.firebase_not_configured_client));
+            showFirebaseConfigError();
         }
 
         binding.btnGoogleSignIn.setOnClickListener(v -> startGoogleSignIn());
@@ -89,10 +92,18 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
+    private void showFirebaseConfigError() {
+        if (!BuildConfig.HAS_GOOGLE_SERVICES_FILE || !authRepository.isFirebaseInitialized()) {
+            showError(getString(R.string.firebase_not_configured_client));
+        } else {
+            showError(getString(R.string.firebase_missing_web_client_id));
+        }
+    }
+
     private void startGoogleSignIn() {
         hideError();
         if (!authRepository.isFirebaseInitialized() || googleSignInClient == null) {
-            showError(getString(R.string.firebase_not_configured_client));
+            showFirebaseConfigError();
             return;
         }
         setLoading(true);

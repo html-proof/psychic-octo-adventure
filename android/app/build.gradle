@@ -25,7 +25,6 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
             debuggable true
             buildConfigField "boolean", "ALLOW_DEBUG_SETTINGS", "true"
