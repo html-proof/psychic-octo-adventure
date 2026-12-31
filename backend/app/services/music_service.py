@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import NotFoundError, UpstreamProviderError, UpstreamTimeoutError
 from app.integrations.gaanapy_client import GaanaPyClient
 from app.repositories.history_repository import HistoryRepository
 from app.repositories.music_repository import MusicRepository
@@ -23,8 +24,19 @@ class MusicService:
         self.history_repo = HistoryRepository(session)
 
     async def _persist_songs(self, songs: list[NormalizedSong]) -> list[NormalizedSong]:
-        persisted: list[NormalizedSong] = []
+        if not songs:
+            return []
+        # Deduplicate and lock in deterministic sorted order to prevent PostgreSQL deadlocks
+        # when concurrent search/discovery requests upsert overlapping songs.
+        unique_by_key: dict[tuple[str, str], NormalizedSong] = {}
         for song in songs:
+            key = (song.provider, song.provider_song_id)
+            if key not in unique_by_key:
+                unique_by_key[key] = song
+
+        id_by_key: dict[tuple[str, str], uuid.UUID] = {}
+        for key in sorted(unique_by_key.keys()):
+            song = unique_by_key[key]
             row = await self.music_repo.upsert_song(
                 provider=song.provider,
                 provider_song_id=song.provider_song_id,
@@ -38,8 +50,12 @@ class MusicService:
                 artwork_url=song.artwork_url,
                 metadata=song.metadata,
             )
-            persisted.append(song.model_copy(update={"id": row.id}))
-        return persisted
+            id_by_key[key] = row.id
+
+        return [
+            song.model_copy(update={"id": id_by_key[(song.provider, song.provider_song_id)]})
+            for song in songs
+        ]
 
     async def search(
         self,
@@ -106,25 +122,53 @@ class MusicService:
         except ValueError:
             parsed_uuid = None
 
+        existing_row = None
+        lookup_seokey = song_id_or_seokey
         if parsed_uuid is not None:
-            row = await self.music_repo.get_song_by_id(parsed_uuid)
-            if row is not None:
-                return NormalizedSong(
-                    id=row.id,
-                    provider=row.provider,
-                    provider_song_id=row.provider_song_id,
-                    title=row.title,
-                    artist_name=row.artist_name,
-                    album_name=row.album_name,
-                    album_id=row.album_id,
-                    language=row.language,
-                    genre=row.genre,
-                    duration_seconds=row.duration,
-                    artwork_url=row.artwork_url,
-                    metadata=row.song_metadata or {},
-                )
+            existing_row = await self.music_repo.get_song_by_id(parsed_uuid)
+            if existing_row is None:
+                raise NotFoundError("Song not found.")
+            lookup_seokey = existing_row.provider_song_id
 
-        song = await self.provider.get_song(song_id_or_seokey)
+        song = None
+        try:
+            song = await self.provider.get_song(lookup_seokey)
+        except (NotFoundError, UpstreamProviderError, UpstreamTimeoutError) as exc:
+            if existing_row is None:
+                existing_row = await self.music_repo.get_song_by_provider_id("gaana", lookup_seokey)
+            meta = (existing_row.song_metadata or {}) if existing_row is not None else {}
+            album_seokey = meta.get("album_seokey")
+            track_id = meta.get("track_id")
+            if isinstance(exc, NotFoundError):
+                if hasattr(self.provider, "resolve_song_by_metadata"):
+                    song = await self.provider.resolve_song_by_metadata(
+                        lookup_seokey,
+                        album_seokey=str(album_seokey) if album_seokey else None,
+                        title=existing_row.title if existing_row is not None else None,
+                        artist_name=existing_row.artist_name if existing_row is not None else None,
+                        track_id=str(track_id) if track_id else None,
+                    )
+                elif hasattr(self.provider, "get_song_from_album") and album_seokey:
+                    song = await self.provider.get_song_from_album(lookup_seokey, str(album_seokey))
+
+            if song is None:
+                if existing_row is not None and parsed_uuid is not None:
+                    return NormalizedSong(
+                        id=existing_row.id,
+                        provider=existing_row.provider,
+                        provider_song_id=existing_row.provider_song_id,
+                        title=existing_row.title,
+                        artist_name=existing_row.artist_name,
+                        album_name=existing_row.album_name,
+                        album_id=existing_row.album_id,
+                        language=existing_row.language,
+                        genre=existing_row.genre,
+                        duration_seconds=existing_row.duration,
+                        artwork_url=existing_row.artwork_url,
+                        metadata=meta,
+                    )
+                raise
+
         persisted = await self._persist_songs([song])
         await self.session.commit()
         return persisted[0]

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="space_xxs">4dp</dimen>
+    <dimen name="space_xs">8dp</dimen>
+    <dimen name="space_sm">12dp</dimen>
+    <dimen name="space_md">16dp</dimen>
+    <dimen name="space_lg">20dp</dimen>
+    <dimen name="space_xl">24dp</dimen>
+    <dimen name="space_xxl">32dp</dimen>
+
+    <dimen name="radius_sm">8dp</dimen>
+    <dimen name="radius_md">12dp</dimen>
+    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_xl">24dp</dimen>
+    <dimen name="radius_pill">999dp</dimen>
+
+    <dimen name="mini_player_height">64dp</dimen>
+    <dimen name="bottom_nav_height">64dp</dimen>
+    <dimen name="card_song_width">148dp</dimen>
+    <dimen name="card_song_art">132dp</dimen>
+    <dimen name="card_artist_width">118dp</dimen>
+    <dimen name="card_artist_art">102dp</dimen>
+    <dimen name="row_art_size">52dp</dimen>
+    <dimen name="detail_art_size">220dp</dimen>
+</resources>

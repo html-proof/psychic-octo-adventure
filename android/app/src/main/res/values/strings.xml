@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sonora</string>
+    <string name="app_tagline">Your sound, personalized.</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_library">Your Library</string>
+    <string name="nav_favorites">Favorites</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Auth -->
+    <string name="login_welcome">Welcome to Sonora</string>
+    <string name="login_subtitle">Stream trending hits, build playlists, and pick up right where you left off across devices.</string>
+    <string name="continue_with_google">Continue with Google</string>
+    <string name="signing_in">Signing you in…</string>
+    <string name="login_cancelled">Google Sign-In was cancelled.</string>
+    <string name="firebase_not_configured_client">Firebase Android config (google-services.json) is missing. Add it to android/app/google-services.json to enable live Google Sign-In.</string>
+    <string name="browse_catalog_preview">Explore catalog without signing in</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_languages_title">Pick your languages</string>
+    <string name="onboarding_languages_sub">Choose at least one language to personalize your feed.</string>
+    <string name="onboarding_artists_title">Pick favorite artists</string>
+    <string name="onboarding_artists_sub">We’ll tailor recommendations around the artists you love.</string>
+    <string name="onboarding_genres_title">Choose your genres</string>
+    <string name="onboarding_genres_sub">Select moods and styles you enjoy most.</string>
+    <string name="onboarding_review_title">You’re all set</string>
+    <string name="onboarding_review_sub">Review your taste profile before saving it to your account.</string>
+    <string name="btn_next">Next</string>
+    <string name="btn_back">Back</string>
+    <string name="btn_skip">Skip</string>
+    <string name="btn_finish">Start Listening</string>
+
+    <!-- Home -->
+    <string name="section_continue_listening">Continue Listening</string>
+    <string name="section_recently_played">Recently Played</string>
+    <string name="section_trending">Trending Songs</string>
+    <string name="section_new_releases">New Releases</string>
+    <string name="section_new_albums">New Albums</string>
+    <string name="section_most_played">Frequently Played</string>
+    <string name="section_your_playlists">Your Playlists</string>
+
+    <!-- Search -->
+    <string name="search_hint">Songs, artists, albums…</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_clear_all">Clear all</string>
+    <string name="search_trending">Trending searches</string>
+    <string name="search_browse">Browse by genre</string>
+    <string name="search_no_results">No results found. Try a different keyword.</string>
+
+    <!-- Player -->
+    <string name="now_playing">Now Playing</string>
+    <string name="queue_title">Queue</string>
+    <string name="up_next">Up Next</string>
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_unavailable">Lyrics are not available for this track yet.\nConnect a licensed lyrics endpoint in the backend to enable synchronized lyrics.</string>
+    <string name="stream_unavailable">Stream URL is currently unavailable from the music provider for this track.</string>
+    <string name="video_unavailable">No video stream is available for this track.</string>
+    <string name="audio_mode">Audio</string>
+    <string name="video_mode">Video</string>
+
+    <!-- Library & Playlists -->
+    <string name="create_playlist">Create playlist</string>
+    <string name="liked_songs">Liked Songs</string>
+    <string name="play_all">Play all</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="clear_queue">Clear queue</string>
+
+    <!-- Generic -->
+    <string name="retry">Retry</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="save">Save</string>
+    <string name="close">Close</string>
+    <string name="offline_banner">Offline — showing cached data where available</string>
+    <string name="sign_in_required">Sign in with Google to use this feature.</string>
+    <string name="notification_channel_playback">Sonora Playback</string>
+    <string name="notification_channel_playback_desc">Media controls for active music playback</string>
+</resources>

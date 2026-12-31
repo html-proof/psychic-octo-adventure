@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="@dimen/space_md"
+    android:paddingBottom="@dimen/space_lg">
+
+    <TextView
+        android:id="@+id/tv_lyrics_header"
+        style="@style/TextAppearance.Sonora.SectionTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/space_lg"
+        android:paddingEnd="@dimen/space_lg"
+        android:text="@string/lyrics_title" />
+
+    <TextView
+        android:id="@+id/tv_lyrics_track"
+        style="@style/TextAppearance.Sonora.CardSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:paddingStart="@dimen/space_lg"
+        android:paddingEnd="@dimen/space_lg" />
+
+    <TextView
+        android:id="@+id/tv_lyrics_unavailable"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:lineSpacingMultiplier="1.35"
+        android:padding="@dimen/space_xl"
+        android:text="@string/lyrics_unavailable"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_lyrics"
+        android:layout_width="match_parent"
+        android:layout_height="380dp"
+        android:layout_marginTop="@dimen/space_sm" />
+</LinearLayout>

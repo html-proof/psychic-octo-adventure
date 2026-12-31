@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- Original Sonora geometric disc + emerald equalizer bars -->
+    <path
+        android:fillColor="#14181C"
+        android:pathData="M48,4 A44,44 0 1,0 48,92 A44,44 0 1,0 48,4 Z" />
+    <path
+        android:fillColor="#1DB954"
+        android:pathData="M48,14 A34,34 0 1,0 48,82 A34,34 0 1,0 48,14 Z" />
+    <path
+        android:fillColor="#0A0B0D"
+        android:pathData="M30,42 h6 v16 h-6 z M40,30 h6 v36 h-6 z M50,36 h6 v28 h-6 z M60,44 h6 v12 h-6 z" />
+</vector>
