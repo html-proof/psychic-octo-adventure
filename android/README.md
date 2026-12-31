@@ -13,10 +13,9 @@ Native Android (100% Java + XML + Material 3) music streaming application connec
 
 ## Quick Start
 
-1. **Ensure the backend is running** on port `8001` (from repo root):
-   - Health check: `http://127.0.0.1:8001/health`
-   - Android emulator loopback URL (debug default): `http://10.0.2.2:8001/api/v1/`
-   - You can override the API base URL at build time via `-PAPI_BASE_URL=https://your-host/api/v1/` or in **Profile → Settings → Change API base URL (Debug)**.
+1. **Backend connection:**
+   - Default API URL is configured to `https://psychic-octo-adventure-0dri.onrender.com/api/v1/` in [gradle.properties](gradle.properties).
+   - You can override the API base URL at build time via `-PAPI_BASE_URL=http://10.0.2.2:8001/api/v1/` or in **Profile → Settings → Change API base URL (Debug)**.
 2. **Configure Firebase Google Sign-In:**
    - Download `google-services.json` from Firebase Console (Android app package `com.sonora.music`, with your debug/release SHA-1 registered and **Authentication → Sign-in method → Google** enabled).
    - Place it at `android/app/google-services.json` (gitignored).
@@ -25,9 +24,10 @@ Native Android (100% Java + XML + Material 3) music streaming application connec
 3. **Build & test:**
    ```powershell
    cd android
-   .\gradlew.bat assembleDebug testDebugUnitTest lintDebug
+   .\gradlew.bat assembleDebug assembleRelease testDebugUnitTest lintDebug
    ```
-   Debug APK output: `android/app/build/outputs/apk/debug/app-debug.apk`
+   - Debug APK: `android/app/build/outputs/apk/debug/app-debug.apk`
+   - Release APK: `android/app/build/outputs/apk/release/app-release.apk` (uses `android/keystore.properties` if present, otherwise falls back to debug signing for local testing)
 4. **Run instrumentation tests on emulator/device:**
    ```powershell
    .\gradlew.bat connectedDebugAndroidTest

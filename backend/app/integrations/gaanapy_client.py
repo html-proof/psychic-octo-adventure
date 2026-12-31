@@ -12,6 +12,7 @@ import aiohttp
 
 from app.core.cache import CacheBackend
 from app.core.exceptions import NotFoundError, UpstreamProviderError, UpstreamTimeoutError
+from app.integrations.search_ranking import merge_and_rank_candidates, normalize_search_text
 from app.schemas.music import (
     ArtworkUrls,
     NormalizedAlbum,
@@ -85,6 +86,7 @@ class GaanaPyClient:
         self._client: GaanaPy | None = gaanapy_instance
         self._owns_client = gaanapy_instance is None
         self._song_detail_backoff_until: float = 0.0
+        self._inflight_autosuggest: dict[str, asyncio.Task[dict[str, Any]]] = {}
 
     def _can_try_song_detail(self) -> bool:
         return time.monotonic() >= self._song_detail_backoff_until
@@ -100,7 +102,7 @@ class GaanaPyClient:
             if old_session is not None and not old_session.closed:
                 await old_session.close()
             self._client.aiohttp = aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(family=socket.AF_INET),
+                connector=aiohttp.TCPConnector(family=socket.AF_INET, ttl_dns_cache=300, limit=30),
                 timeout=aiohttp.ClientTimeout(total=self.timeout_seconds),
                 headers={
                     "Accept": "application/json",
@@ -115,6 +117,9 @@ class GaanaPyClient:
             self._owns_client = True
 
     async def close(self) -> None:
+        for task in list(self._inflight_autosuggest.values()):
+            task.cancel()
+        self._inflight_autosuggest.clear()
         if self._owns_client and self._client is not None and hasattr(self._client, "aiohttp"):
             try:
                 await self._client.aiohttp.close()
@@ -250,24 +255,35 @@ class GaanaPyClient:
         if self.cache:
             await self.cache.set_json(key, value, ttl_seconds=ttl)
 
+    @staticmethod
+    def _artwork_from_search_aw(artwork: Any) -> tuple[str | None, ArtworkUrls]:
+        if not isinstance(artwork, str) or not artwork.strip():
+            return None, ArtworkUrls()
+        large = artwork.replace("size_m", "size_l").replace("size_s", "size_l")
+        medium = artwork.replace("size_l", "size_m").replace("size_s", "size_m")
+        small = artwork.replace("size_l", "size_s").replace("size_m", "size_s")
+        return large or medium or artwork, ArtworkUrls(large=large, medium=medium, small=small)
+
+    @staticmethod
+    def _clean_artist_csv(artists_raw: Any) -> str | None:
+        if not artists_raw:
+            return None
+        cleaned = ", ".join(a.strip() for a in str(artists_raw).split(",") if a.strip())
+        if cleaned.lower() == "artist":
+            return None
+        return cleaned or None
+
     async def _normalize_search_fallback_item(self, item: dict[str, Any]) -> NormalizedSong | None:
         seokey = item.get("seo") or item.get("seokey") or item.get("id")
         if not seokey:
             return None
-        artwork = item.get("aw") or item.get("artwork") or None
-        large = artwork.replace("size_m", "size_l") if isinstance(artwork, str) else None
-        small = artwork.replace("size_m", "size_s") if isinstance(artwork, str) else None
+        primary_art, artwork_urls = self._artwork_from_search_aw(item.get("aw") or item.get("artwork"))
         tags = item.get("tags")
         genre = ", ".join(str(t) for t in tags[:3]) if isinstance(tags, list) and tags else (item.get("cat") or None)
         lang_val = item.get("language")
         if not lang_val and isinstance(item.get("lang"), list) and item["lang"]:
             lang_val = item["lang"][0]
-        artists_raw = item.get("sti")
-        artist_name = (
-            ", ".join(a.strip() for a in str(artists_raw).split(",") if a.strip())
-            if artists_raw
-            else None
-        )
+        artist_name = self._clean_artist_csv(item.get("sti"))
         return NormalizedSong(
             provider=self.provider,
             provider_song_id=str(seokey),
@@ -277,8 +293,8 @@ class GaanaPyClient:
             language=str(lang_val) if lang_val else None,
             genre=str(genre) if genre else None,
             is_explicit=bool(item.get("pw") == 1),
-            artwork_url=large or artwork,
-            artwork=ArtworkUrls(large=large, medium=artwork, small=small),
+            artwork_url=primary_art,
+            artwork=artwork_urls,
             song_url=f"https://gaana.com/song/{seokey}",
             metadata={
                 "source": "gaana_search_summary",
@@ -289,6 +305,174 @@ class GaanaPyClient:
                 "stream_detail_available": False,
             },
         )
+
+    def _normalize_search_album_item(self, item: dict[str, Any]) -> NormalizedAlbum | None:
+        seokey = item.get("seo") or item.get("seokey") or item.get("id")
+        if not seokey:
+            return None
+        primary_art, artwork_urls = self._artwork_from_search_aw(item.get("aw") or item.get("artwork"))
+        lang_val = item.get("language")
+        if not lang_val and isinstance(item.get("lang"), list) and item["lang"]:
+            lang_val = item["lang"][0]
+        return NormalizedAlbum(
+            provider=self.provider,
+            provider_album_id=str(seokey),
+            album_id=str(item.get("id") or item.get("iid") or "") or None,
+            title=str(item.get("ti") or item.get("title") or seokey),
+            artist_name=self._clean_artist_csv(item.get("sti")),
+            language=str(lang_val) if lang_val else None,
+            artwork_url=primary_art,
+            artwork=artwork_urls,
+            album_url=f"https://gaana.com/album/{seokey}",
+        )
+
+    def _normalize_search_artist_item(self, item: dict[str, Any]) -> NormalizedArtist | None:
+        seokey = item.get("seo") or item.get("seokey") or item.get("id")
+        if not seokey:
+            return None
+        primary_art, artwork_urls = self._artwork_from_search_aw(item.get("aw") or item.get("artwork"))
+        return NormalizedArtist(
+            provider=self.provider,
+            provider_artist_id=str(seokey),
+            artist_id=str(item.get("id") or item.get("iid") or "") or None,
+            name=str(item.get("ti") or item.get("name") or seokey),
+            artwork_url=primary_art,
+            artwork=artwork_urls,
+            artist_url=f"https://gaana.com/artist/{seokey}",
+        )
+
+    async def _fetch_autosuggest(self, query: str) -> dict[str, Any]:
+        norm_q = normalize_search_text(query) or query.strip().lower()
+        cache_key = f"gaana:autosuggest:v1:{norm_q}"
+        cached = await self._cache_get(cache_key)
+        if isinstance(cached, dict):
+            return cached
+
+        existing_task = self._inflight_autosuggest.get(norm_q)
+        if existing_task is None or existing_task.done():
+            async def _load() -> dict[str, Any]:
+                client = self._ensure_client()
+                encoded_query = quote_plus(query)
+                url = f"https://gaana.com/apiv2?country=IN&type=search&autocomplete=1&keyword={encoded_query}"
+                try:
+                    raw = await self._call(
+                        client._safe_request("POST", url),
+                        context="search_autosuggest",
+                    )
+                    if isinstance(raw, dict) and "error" not in raw:
+                        await self._cache_set(cache_key, raw, ttl=300)
+                        return raw
+                except Exception:
+                    return {}
+                return {}
+
+            task = asyncio.create_task(_load())
+            self._inflight_autosuggest[norm_q] = task
+            task.add_done_callback(lambda _t, k=norm_q: self._inflight_autosuggest.pop(k, None))
+            existing_task = task
+
+        try:
+            return await asyncio.shield(existing_task)
+        except Exception:
+            return {}
+
+    async def _search_raw_entity(
+        self,
+        *,
+        query: str,
+        url_prefix: str,
+        context: str,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        client = self._ensure_client()
+        encoded_query = quote_plus(query)
+        raw_search, autosuggest = await asyncio.gather(
+            self._call(client._safe_request("POST", url_prefix + encoded_query), context=context),
+            self._fetch_autosuggest(query),
+        )
+        gd: list[dict[str, Any]] = []
+        if isinstance(raw_search, dict) and "error" not in raw_search:
+            raw_gd = (raw_search.get("gr") or [{}])[0].get("gd", []) if raw_search.get("gr") else []
+            gd = [item for item in raw_gd if isinstance(item, dict)]
+        return gd, autosuggest if isinstance(autosuggest, dict) else {}
+
+    async def search_songs(self, query: str, limit: int = 20) -> list[NormalizedSong]:
+        norm_q = normalize_search_text(query) or query.strip().lower()
+        cache_key = f"gaana:search:songs:v2:{norm_q}:{limit}"
+        cached = await self._cache_get(cache_key)
+        if cached is not None:
+            return [NormalizedSong.model_validate(item) for item in cached]
+
+        client = self._ensure_client()
+        gd, autosuggest = await self._search_raw_entity(
+            query=query,
+            url_prefix=client.api_endpoints.search_songs_url,
+            context="search_songs",
+        )
+        ranked = merge_and_rank_candidates(
+            query,
+            primary_items=gd,
+            autosuggest_groups=autosuggest.get("gr") if isinstance(autosuggest, dict) else None,
+            entity_type="track",
+            corrected_query=autosuggest.get("q") if isinstance(autosuggest, dict) else None,
+            limit=limit,
+        )
+        songs: list[NormalizedSong] = []
+        for item in ranked:
+            ns = await self._normalize_search_fallback_item(item)
+            if ns:
+                songs.append(ns)
+        await self._cache_set(cache_key, [s.model_dump(mode="json") for s in songs], ttl=300 if songs else 120)
+        return songs
+
+    async def search_albums(self, query: str, limit: int = 20) -> list[NormalizedAlbum]:
+        norm_q = normalize_search_text(query) or query.strip().lower()
+        cache_key = f"gaana:search:albums:v2:{norm_q}:{limit}"
+        cached = await self._cache_get(cache_key)
+        if cached is not None:
+            return [NormalizedAlbum.model_validate(item) for item in cached]
+
+        client = self._ensure_client()
+        gd, autosuggest = await self._search_raw_entity(
+            query=query,
+            url_prefix=client.api_endpoints.search_albums_url,
+            context="search_albums",
+        )
+        ranked = merge_and_rank_candidates(
+            query,
+            primary_items=gd,
+            autosuggest_groups=autosuggest.get("gr") if isinstance(autosuggest, dict) else None,
+            entity_type="album",
+            corrected_query=autosuggest.get("q") if isinstance(autosuggest, dict) else None,
+            limit=limit,
+        )
+        albums = [a for item in ranked if (a := self._normalize_search_album_item(item)) is not None]
+        await self._cache_set(cache_key, [a.model_dump(mode="json") for a in albums], ttl=300 if albums else 120)
+        return albums
+
+    async def search_artists(self, query: str, limit: int = 20) -> list[NormalizedArtist]:
+        norm_q = normalize_search_text(query) or query.strip().lower()
+        cache_key = f"gaana:search:artists:v2:{norm_q}:{limit}"
+        cached = await self._cache_get(cache_key)
+        if cached is not None:
+            return [NormalizedArtist.model_validate(item) for item in cached]
+
+        client = self._ensure_client()
+        gd, autosuggest = await self._search_raw_entity(
+            query=query,
+            url_prefix=client.api_endpoints.search_artists_url,
+            context="search_artists",
+        )
+        ranked = merge_and_rank_candidates(
+            query,
+            primary_items=gd,
+            autosuggest_groups=autosuggest.get("gr") if isinstance(autosuggest, dict) else None,
+            entity_type="artist",
+            corrected_query=autosuggest.get("q") if isinstance(autosuggest, dict) else None,
+            limit=limit,
+        )
+        artists = [a for item in ranked if (a := self._normalize_search_artist_item(item)) is not None]
+        await self._cache_set(cache_key, [a.model_dump(mode="json") for a in artists], ttl=300 if artists else 120)
+        return artists
 
     async def _normalize_trending_fallback_item(self, client: GaanaPy, record: dict[str, Any]) -> NormalizedSong | None:
         if not isinstance(record, dict) or not (record.get("seokey") or record.get("entity_id")):
@@ -313,78 +497,6 @@ class GaanaPyClient:
         song.metadata["favorite_count"] = record.get("favorite_count")
         song.metadata["stream_detail_available"] = bool(song.stream_urls.medium_quality)
         return song
-
-    async def search_songs(self, query: str, limit: int = 20) -> list[NormalizedSong]:
-        cache_key = f"gaana:search:songs:{query.lower()}:{limit}"
-        cached = await self._cache_get(cache_key)
-        if cached is not None:
-            return [NormalizedSong.model_validate(item) for item in cached]
-
-        client = self._ensure_client()
-        encoded_query = quote_plus(query)
-        raw_search = await self._call(
-            client._safe_request("POST", client.api_endpoints.search_songs_url + encoded_query),
-            context="search_songs",
-        )
-        if isinstance(raw_search, dict) and "error" in raw_search:
-            return []
-
-        gd = (raw_search.get("gr") or [{}])[0].get("gd", []) if isinstance(raw_search, dict) else []
-        candidates = [item for item in gd[:limit] if isinstance(item, dict)]
-        if not candidates:
-            return []
-
-        seokeys = [str(item["seo"]) for item in candidates if item.get("seo")]
-        songs: list[NormalizedSong] = []
-        if seokeys and self._can_try_song_detail():
-            # Try full track detail first (reuses GaanaPy directly).
-            detailed = await self._call(client.get_track_info(seokeys), context="search_songs_detail")
-            if isinstance(detailed, list) and detailed:
-                songs = [
-                    s for item in detailed
-                    if isinstance(item, dict) and "error" not in item and (s := self.normalize_song(item))
-                ]
-            if not songs:
-                self._note_song_detail_empty()
-
-        # If songDetail endpoint rejects requests (e.g., upstream 403), normalize 200 OK search summaries.
-        if not songs:
-            for item in candidates:
-                ns = await self._normalize_search_fallback_item(item)
-                if ns:
-                    songs.append(ns)
-
-        if songs:
-            await self._cache_set(cache_key, [s.model_dump(mode="json") for s in songs], ttl=180)
-        return songs
-
-    async def search_albums(self, query: str, limit: int = 20) -> list[NormalizedAlbum]:
-        cache_key = f"gaana:search:albums:{query.lower()}:{limit}"
-        cached = await self._cache_get(cache_key)
-        if cached is not None:
-            return [NormalizedAlbum.model_validate(item) for item in cached]
-
-        client = self._ensure_client()
-        raw = await self._call(client.search_albums(query, limit), context="search_albums")
-        if isinstance(raw, dict) and "error" in raw:
-            return []
-        albums = [a for item in (raw or []) if isinstance(item, dict) and (a := self.normalize_album(item))]
-        await self._cache_set(cache_key, [a.model_dump(mode="json") for a in albums], ttl=180)
-        return albums
-
-    async def search_artists(self, query: str, limit: int = 20) -> list[NormalizedArtist]:
-        cache_key = f"gaana:search:artists:{query.lower()}:{limit}"
-        cached = await self._cache_get(cache_key)
-        if cached is not None:
-            return [NormalizedArtist.model_validate(item) for item in cached]
-
-        client = self._ensure_client()
-        raw = await self._call(client.search_artists(query, limit), context="search_artists")
-        if isinstance(raw, dict) and "error" in raw:
-            return []
-        artists = [a for item in (raw or []) if isinstance(item, dict) and (a := self.normalize_artist(item))]
-        await self._cache_set(cache_key, [a.model_dump(mode="json") for a in artists], ttl=180)
-        return artists
 
     async def _format_raw_track_list(self, client: GaanaPy, raw_tracks: Any) -> list[NormalizedSong]:
         if not isinstance(raw_tracks, list):

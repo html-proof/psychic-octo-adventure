@@ -38,9 +38,9 @@ public class RetrofitClient {
         this.tokenRefresher = tokenRefresher;
 
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(25, TimeUnit.SECONDS)
-                .writeTimeout(20, TimeUnit.SECONDS)
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
+                .writeTimeout(25, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .addInterceptor(chain -> {
                     Request req = chain.request().newBuilder()

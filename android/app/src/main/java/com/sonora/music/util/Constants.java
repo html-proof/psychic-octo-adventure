@@ -11,7 +11,7 @@ public final class Constants {
     public static final String THEME_DARK = "dark";
     public static final String THEME_BLACK = "black";
 
-    public static final long SEARCH_DEBOUNCE_MS = 400L;
+    public static final long SEARCH_DEBOUNCE_MS = 250L;
     public static final long PROGRESS_HEARTBEAT_MS = 10_000L;
     public static final int DEFAULT_PAGE_SIZE = 20;
 

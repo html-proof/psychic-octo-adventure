@@ -124,6 +124,7 @@
         android:visibility="gone" />
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/scroll_search"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -228,15 +229,33 @@
                     android:orientation="vertical"
                     android:visibility="gone">
 
-                    <TextView
-                        style="@style/TextAppearance.Sonora.SectionTitle"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
                         android:paddingStart="@dimen/space_md"
                         android:paddingTop="@dimen/space_sm"
-                        android:paddingEnd="@dimen/space_md"
-                        android:text="Songs"
-                        android:textSize="18sp" />
+                        android:paddingEnd="@dimen/space_xs">
+
+                        <TextView
+                            style="@style/TextAppearance.Sonora.SectionTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Songs"
+                            android:textSize="18sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_see_all_songs"
+                            style="@style/Widget.Material3.Button.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="See all"
+                            android:textColor="@color/sonora_green"
+                            android:textSize="13sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/rv_result_songs"

@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,35 +27,27 @@ class MusicService:
     async def _persist_songs(self, songs: list[NormalizedSong]) -> list[NormalizedSong]:
         if not songs:
             return []
-        # Deduplicate and lock in deterministic sorted order to prevent PostgreSQL deadlocks
-        # when concurrent search/discovery requests upsert overlapping songs.
-        unique_by_key: dict[tuple[str, str], NormalizedSong] = {}
-        for song in songs:
-            key = (song.provider, song.provider_song_id)
-            if key not in unique_by_key:
-                unique_by_key[key] = song
-
-        id_by_key: dict[tuple[str, str], uuid.UUID] = {}
-        for key in sorted(unique_by_key.keys()):
-            song = unique_by_key[key]
-            row = await self.music_repo.upsert_song(
-                provider=song.provider,
-                provider_song_id=song.provider_song_id,
-                title=song.title,
-                artist_name=song.artist_name,
-                album_name=song.album_name,
-                album_id=song.album_id,
-                language=song.language,
-                genre=song.genre,
-                duration=song.duration_seconds,
-                artwork_url=song.artwork_url,
-                metadata=song.metadata,
-            )
-            id_by_key[key] = row.id
-
-        return [
-            song.model_copy(update={"id": id_by_key[(song.provider, song.provider_song_id)]})
+        payload = [
+            {
+                "provider": song.provider,
+                "provider_song_id": song.provider_song_id,
+                "title": song.title,
+                "artist_name": song.artist_name,
+                "album_name": song.album_name,
+                "album_id": song.album_id,
+                "language": song.language,
+                "genre": song.genre,
+                "duration": song.duration_seconds,
+                "artwork_url": song.artwork_url,
+                "metadata": song.metadata,
+            }
             for song in songs
+        ]
+        rows_by_key = await self.music_repo.upsert_songs_batch(payload)
+        return [
+            song.model_copy(update={"id": rows_by_key[(song.provider, song.provider_song_id)].id})
+            for song in songs
+            if (song.provider, song.provider_song_id) in rows_by_key
         ]
 
     async def search(
@@ -73,14 +66,19 @@ class MusicService:
         albums: list[NormalizedAlbum] = []
         artists: list[NormalizedArtist] = []
 
-        if search_type in ("all", "songs"):
+        if search_type == "all":
+            songs, albums, artists = await asyncio.gather(
+                self.provider.search_songs(query, limit=fetch_limit),
+                self.provider.search_albums(query, limit=fetch_limit),
+                self.provider.search_artists(query, limit=fetch_limit),
+            )
+            songs = await self._persist_songs(songs)
+        elif search_type == "songs":
             songs = await self.provider.search_songs(query, limit=fetch_limit)
             songs = await self._persist_songs(songs)
-
-        if search_type in ("all", "albums"):
+        elif search_type == "albums":
             albums = await self.provider.search_albums(query, limit=fetch_limit)
-
-        if search_type in ("all", "artists"):
+        elif search_type == "artists":
             artists = await self.provider.search_artists(query, limit=fetch_limit)
 
         raw_total = len(songs) + len(albums) + len(artists)

@@ -57,12 +57,15 @@ public class SearchFragment extends Fragment {
     private SearchHistoryAdapter historyAdapter;
     private CategoryTileAdapter categoryAdapter;
 
+    private static final int ALL_MODE_SONGS_PREVIEW_LIMIT = 6;
+
     private final List<MusicModels.NormalizedSong> resultSongs = new ArrayList<>();
     private final Handler debounceHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingSearch;
     private Call<MusicModels.MusicSearchResponse> activeCall;
     private String currentType = "all";
     private String lastQuery = "";
+    private int searchGeneration = 0;
 
     @Nullable
     @Override
@@ -174,10 +177,14 @@ public class SearchFragment extends Fragment {
                 binding.btnClearQuery.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
                 if (pendingSearch != null) debounceHandler.removeCallbacks(pendingSearch);
                 if (q.isEmpty()) {
+                    searchGeneration++;
                     cancelActiveCall();
                     lastQuery = "";
                     showDiscoveryMode();
                     loadSearchHistory();
+                    return;
+                }
+                if (q.length() < 2) {
                     return;
                 }
                 pendingSearch = () -> executeSearch(q);
@@ -199,10 +206,14 @@ public class SearchFragment extends Fragment {
         });
 
         binding.btnClearQuery.setOnClickListener(v -> {
+            searchGeneration++;
+            lastQuery = "";
             binding.etSearch.setText("");
             cancelActiveCall();
             showDiscoveryMode();
         });
+
+        binding.btnSeeAllSongs.setOnClickListener(v -> binding.chipSongs.setChecked(true));
 
         binding.btnClearHistory.setOnClickListener(v -> {
             if (!authRepo.isSignedIn()) return;
@@ -255,6 +266,8 @@ public class SearchFragment extends Fragment {
         if (query == null || query.trim().isEmpty()) return;
         String q = query.trim();
         lastQuery = q;
+        final String requestedType = currentType;
+        final int requestId = ++searchGeneration;
         cancelActiveCall();
 
         binding.layoutDiscovery.setVisibility(View.GONE);
@@ -262,8 +275,10 @@ public class SearchFragment extends Fragment {
         binding.tvResultsStatus.setVisibility(View.GONE);
         binding.progressSearch.setVisibility(View.VISIBLE);
 
-        activeCall = musicRepo.search(q, currentType, 1, 20, result -> onUi(() -> {
-            if (!q.equals(lastQuery)) return; // Ignore stale response
+        Call<MusicModels.MusicSearchResponse> dispatched = musicRepo.search(q, requestedType, 1, 20, result -> onUi(() -> {
+            if (requestId != searchGeneration || !q.equals(lastQuery) || !requestedType.equals(currentType)) {
+                return; // Ignore stale response
+            }
             binding.progressSearch.setVisibility(View.GONE);
             if (!result.isSuccess || result.data == null) {
                 binding.sectionResultSongs.setVisibility(View.GONE);
@@ -280,9 +295,27 @@ public class SearchFragment extends Fragment {
 
             resultSongs.clear();
             resultSongs.addAll(songs);
-            songAdapter.submitList(new ArrayList<>(songs));
+
+            boolean isAllMode = "all".equals(requestedType);
+            List<MusicModels.NormalizedSong> visibleSongs = (isAllMode && songs.size() > ALL_MODE_SONGS_PREVIEW_LIMIT)
+                    ? new ArrayList<>(songs.subList(0, ALL_MODE_SONGS_PREVIEW_LIMIT))
+                    : new ArrayList<>(songs);
+            songAdapter.submitList(visibleSongs);
             artistAdapter.submitList(artists);
             albumAdapter.submitList(albums);
+
+            if (isAllMode && songs.size() > ALL_MODE_SONGS_PREVIEW_LIMIT) {
+                binding.btnSeeAllSongs.setText("See all " + songs.size());
+                binding.btnSeeAllSongs.setVisibility(View.VISIBLE);
+            } else {
+                binding.btnSeeAllSongs.setVisibility(View.GONE);
+            }
+
+            if (isAllMode) {
+                reorderResultSections(q, songs, artists, albums);
+            } else {
+                applySectionOrder(binding.sectionResultSongs, binding.sectionResultArtists, binding.sectionResultAlbums);
+            }
 
             binding.sectionResultSongs.setVisibility(songs.isEmpty() ? View.GONE : View.VISIBLE);
             binding.sectionResultArtists.setVisibility(artists.isEmpty() ? View.GONE : View.VISIBLE);
@@ -292,7 +325,71 @@ public class SearchFragment extends Fragment {
                 binding.tvResultsStatus.setText(R.string.search_no_results);
                 binding.tvResultsStatus.setVisibility(View.VISIBLE);
             }
+            binding.scrollSearch.scrollTo(0, 0);
         }));
+        activeCall = dispatched;
+        if (dispatched == null) {
+            binding.progressSearch.setVisibility(View.GONE);
+        }
+    }
+
+    /**
+     * Determines which section ("artists", "albums", or "songs") best matches the query
+     * so searching an artist ("Arijit Singh") surfaces Artists immediately above tracks.
+     */
+    public static String classifyTopSection(String query, String topSongTitle, String topArtistName, String topAlbumTitle) {
+        String q = MusicRepository.normalizeSearchKey(query);
+        if (q.isEmpty()) return "songs";
+        String songNorm = MusicRepository.normalizeSearchKey(topSongTitle);
+        String artistNorm = MusicRepository.normalizeSearchKey(topArtistName);
+        String albumNorm = MusicRepository.normalizeSearchKey(topAlbumTitle);
+
+        boolean exactSong = !songNorm.isEmpty() && songNorm.equals(q);
+        boolean exactArtist = !artistNorm.isEmpty() && artistNorm.equals(q);
+        boolean exactAlbum = !albumNorm.isEmpty() && albumNorm.equals(q);
+
+        if (exactArtist && !exactSong) return "artists";
+        if (exactAlbum && !exactSong && !exactArtist) return "albums";
+        if (!exactSong && !artistNorm.isEmpty() && (artistNorm.startsWith(q + " ") || q.equals(artistNorm))) {
+            return "artists";
+        }
+        return "songs";
+    }
+
+    private void reorderResultSections(
+            String query,
+            List<MusicModels.NormalizedSong> songs,
+            List<MusicModels.NormalizedArtist> artists,
+            List<MusicModels.NormalizedAlbum> albums
+    ) {
+        String topSong = songs.isEmpty() ? null : songs.get(0).title;
+        String topArtist = artists.isEmpty() ? null : artists.get(0).name;
+        String topAlbum = albums.isEmpty() ? null : albums.get(0).title;
+        String top = classifyTopSection(query, topSong, topArtist, topAlbum);
+        if ("artists".equals(top)) {
+            applySectionOrder(binding.sectionResultArtists, binding.sectionResultSongs, binding.sectionResultAlbums);
+        } else if ("albums".equals(top)) {
+            applySectionOrder(binding.sectionResultAlbums, binding.sectionResultSongs, binding.sectionResultArtists);
+        } else {
+            applySectionOrder(binding.sectionResultSongs, binding.sectionResultArtists, binding.sectionResultAlbums);
+        }
+    }
+
+    private void applySectionOrder(View first, View second, View third) {
+        ViewGroup container = binding.layoutResults;
+        // Index 0 holds tvResultsStatus; section containers live at indices 1..3.
+        if (container.getChildCount() >= 4
+                && container.getChildAt(1) == first
+                && container.getChildAt(2) == second
+                && container.getChildAt(3) == third) {
+            return;
+        }
+        container.removeView(first);
+        container.removeView(second);
+        container.removeView(third);
+        container.addView(first);
+        container.addView(second);
+        container.addView(third);
     }
 
     private void showDiscoveryMode() {
