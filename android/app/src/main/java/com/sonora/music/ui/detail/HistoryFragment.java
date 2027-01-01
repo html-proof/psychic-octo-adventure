@@ -104,11 +104,6 @@ public class HistoryFragment extends Fragment {
     }
 
     private void loadTab(int tab) {
-        if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-            binding.tvEmpty.setText(R.string.sign_in_required);
-            binding.tvEmpty.setVisibility(View.VISIBLE);
-            return;
-        }
         currentSongs.clear();
         historyRowIds.clear();
         if (tab == 0) {
@@ -142,10 +137,9 @@ public class HistoryFragment extends Fragment {
     }
 
     private void confirmClear() {
-        if (!SonoraApp.get().getAuthRepository().isSignedIn()) return;
         new AlertDialog.Builder(requireContext())
                 .setTitle("Clear listening history?")
-                .setMessage("All listening sessions will be permanently deleted from your account.")
+                .setMessage("All listening sessions will be permanently deleted from this device.")
                 .setPositiveButton(R.string.delete, (d, w) -> historyRepo.clearListeningHistory(res -> onUi(() -> {
                     if (res.isSuccess) {
                         UiUtils.showToast(getContext(), "Listening history cleared");

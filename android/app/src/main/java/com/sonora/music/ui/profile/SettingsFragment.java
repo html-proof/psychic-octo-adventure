@@ -16,7 +16,6 @@ import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.local.SettingsManager;
 import com.sonora.music.databinding.FragmentSettingsBinding;
-import com.sonora.music.ui.main.NavigationHost;
 import com.sonora.music.util.Constants;
 import com.sonora.music.util.UiUtils;
 
@@ -76,16 +75,12 @@ public class SettingsFragment extends Fragment {
         binding.btnClearListeningHistory.setOnClickListener(v -> confirmClearListening());
         binding.btnPrivacyInfo.setOnClickListener(v -> new AlertDialog.Builder(requireContext())
                 .setTitle("Privacy & Licenses")
-                .setMessage("• Authentication is powered exclusively by Firebase Google Sign-In.\n"
-                        + "• Session tokens are stored encrypted using Android Keystore AES/GCM.\n"
-                        + "• Deleting your account permanently removes your profile, preferences, playlists, "
-                        + "favorites, search history, and listening history from PostgreSQL and Firebase Auth.\n"
-                        + "• Upstream GaanaPy backend component is licensed under GPL-3.0.")
+                .setMessage("• No account, login, or sign-up is required to use Sonora.\n"
+                        + "• Your favorites, playlists, preferences, search history, and listening history "
+                        + "are stored locally on this device.\n"
+                        + "• Music catalog queries use the public GaanaPy backend API (licensed under GPL-3.0).")
                 .setPositiveButton(R.string.close, null)
                 .show());
-
-        binding.btnDeleteAccount.setVisibility(SonoraApp.get().getAuthRepository().isSignedIn() ? View.VISIBLE : View.GONE);
-        binding.btnDeleteAccount.setOnClickListener(v -> confirmDeleteAccount());
     }
 
     private void updateQualityLabel() {
@@ -141,13 +136,9 @@ public class SettingsFragment extends Fragment {
     }
 
     private void confirmClearSearch() {
-        if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-            UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-            return;
-        }
         new AlertDialog.Builder(requireContext())
                 .setTitle("Clear search history?")
-                .setMessage("This deletes all saved searches from your account.")
+                .setMessage("This deletes all saved searches from this device.")
                 .setPositiveButton(R.string.delete, (d, w) ->
                         SonoraApp.get().getHistoryRepository().clearSearchHistory(res -> onUi(() ->
                                 UiUtils.showToast(getContext(), res.isSuccess ? "Search history cleared" : res.errorMessage)
@@ -157,36 +148,13 @@ public class SettingsFragment extends Fragment {
     }
 
     private void confirmClearListening() {
-        if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-            UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-            return;
-        }
         new AlertDialog.Builder(requireContext())
                 .setTitle("Clear listening history?")
-                .setMessage("This deletes all listening sessions from your account.")
+                .setMessage("This deletes all listening sessions from this device.")
                 .setPositiveButton(R.string.delete, (d, w) ->
                         SonoraApp.get().getHistoryRepository().clearListeningHistory(res -> onUi(() ->
                                 UiUtils.showToast(getContext(), res.isSuccess ? "Listening history cleared" : res.errorMessage)
                         )))
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
-
-    private void confirmDeleteAccount() {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Delete account permanently?")
-                .setMessage("This cannot be undone. Your account and all personal data will be deleted from PostgreSQL and Firebase Authentication.")
-                .setPositiveButton("Delete Account", (d, w) ->
-                        SonoraApp.get().getAuthRepository().deleteAccount(res -> onUi(() -> {
-                            if (res.isSuccess) {
-                                SonoraApp.get().getLibraryRepository().clearCache();
-                                SonoraApp.get().getPlaybackController().clearQueue();
-                                UiUtils.showToast(getContext(), "Account deleted");
-                                if (getActivity() instanceof NavigationHost host) host.openLogin();
-                            } else {
-                                UiUtils.showToast(getContext(), res.errorMessage);
-                            }
-                        })))
                 .setNegativeButton(R.string.cancel, null)
                 .show();
     }

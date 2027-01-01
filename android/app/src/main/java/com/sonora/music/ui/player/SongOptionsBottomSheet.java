@@ -72,11 +72,6 @@ public class SongOptionsBottomSheet extends BottomSheetDialogFragment {
         binding.optFavorite.setIconResource(fav ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline);
 
         binding.optFavorite.setOnClickListener(v -> {
-            if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-                UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-                dismiss();
-                return;
-            }
             lib.toggleFavorite(song, res -> {
                 if (isAdded()) {
                     requireActivity().runOnUiThread(() ->
@@ -101,14 +96,7 @@ public class SongOptionsBottomSheet extends BottomSheetDialogFragment {
             dismiss();
         });
 
-        binding.optAddPlaylist.setOnClickListener(v -> {
-            if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-                UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-                dismiss();
-                return;
-            }
-            showPlaylistPicker(lib);
-        });
+        binding.optAddPlaylist.setOnClickListener(v -> showPlaylistPicker(lib));
 
         String artistKey = song.getFirstArtistSeokey();
         binding.optGoArtist.setVisibility(artistKey != null ? View.VISIBLE : View.GONE);
@@ -140,10 +128,6 @@ public class SongOptionsBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void showPlaylistPicker(LibraryRepository lib) {
-        if (song.id == null || song.id.isEmpty()) {
-            UiUtils.showToast(getContext(), "Song must be indexed by backend before adding to a playlist.");
-            return;
-        }
         lib.getUserPlaylists(res -> {
             if (!isAdded()) return;
             requireActivity().runOnUiThread(() -> {
@@ -158,7 +142,7 @@ public class SongOptionsBottomSheet extends BottomSheetDialogFragment {
                         .setTitle("Add to playlist")
                         .setItems(names, (dialog, which) -> {
                             String plId = playlists.get(which).id;
-                            lib.addSongToUserPlaylist(plId, song.id, addRes -> {
+                            lib.addSongToUserPlaylist(plId, song, addRes -> {
                                 if (isAdded()) {
                                     requireActivity().runOnUiThread(() ->
                                             UiUtils.showToast(getContext(), addRes.isSuccess

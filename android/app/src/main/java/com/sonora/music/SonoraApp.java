@@ -5,9 +5,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 
 import com.sonora.music.data.api.RetrofitClient;
+import com.sonora.music.data.local.LocalUserDataStore;
 import com.sonora.music.data.local.OfflineCacheStore;
 import com.sonora.music.data.local.PlaybackQueueStore;
-import com.sonora.music.data.local.SecureTokenStore;
 import com.sonora.music.data.local.SettingsManager;
 import com.sonora.music.data.repository.AuthRepository;
 import com.sonora.music.data.repository.HistoryRepository;
@@ -24,7 +24,7 @@ import com.sonora.music.util.NetworkMonitor;
 public class SonoraApp extends Application {
     private static SonoraApp instance;
 
-    private SecureTokenStore tokenStore;
+    private LocalUserDataStore localUserDataStore;
     private SettingsManager settingsManager;
     private OfflineCacheStore offlineCacheStore;
     private PlaybackQueueStore queueStore;
@@ -48,24 +48,24 @@ public class SonoraApp extends Application {
 
         createNotificationChannel();
 
-        tokenStore = new SecureTokenStore(this);
+        localUserDataStore = new LocalUserDataStore(this);
         settingsManager = new SettingsManager(this);
         offlineCacheStore = new OfflineCacheStore(this);
         queueStore = new PlaybackQueueStore(this);
         networkMonitor = new NetworkMonitor(this);
 
-        authRepository = new AuthRepository(this, tokenStore, offlineCacheStore, queueStore);
-        retrofitClient = new RetrofitClient(tokenStore, settingsManager, authRepository::refreshIdTokenBlocking);
-        authRepository.attachRetrofitClient(retrofitClient);
-
-        userRepository = new UserRepository(retrofitClient, tokenStore);
+        retrofitClient = new RetrofitClient(settingsManager);
+        authRepository = new AuthRepository(localUserDataStore);
+        userRepository = new UserRepository(retrofitClient, localUserDataStore);
         musicRepository = new MusicRepository(retrofitClient, offlineCacheStore);
-        libraryRepository = new LibraryRepository(retrofitClient);
-        historyRepository = new HistoryRepository(retrofitClient);
-        recommendationRepository = new RecommendationRepository(retrofitClient);
-        playbackEventRepository = new PlaybackEventRepository(retrofitClient, tokenStore, queueStore);
+        libraryRepository = new LibraryRepository(localUserDataStore);
+        historyRepository = new HistoryRepository(localUserDataStore);
+        recommendationRepository = new RecommendationRepository();
+        playbackEventRepository = new PlaybackEventRepository(localUserDataStore, queueStore);
         lyricsRepository = new LyricsRepository();
         playbackController = new PlaybackController(this, musicRepository, settingsManager, queueStore);
+
+        libraryRepository.syncFavoriteIndex();
     }
 
     private void createNotificationChannel() {
@@ -83,7 +83,7 @@ public class SonoraApp extends Application {
     }
 
     public static SonoraApp get() { return instance; }
-    public SecureTokenStore getTokenStore() { return tokenStore; }
+    public LocalUserDataStore getLocalUserDataStore() { return localUserDataStore; }
     public SettingsManager getSettingsManager() { return settingsManager; }
     public OfflineCacheStore getOfflineCacheStore() { return offlineCacheStore; }
     public PlaybackQueueStore getQueueStore() { return queueStore; }

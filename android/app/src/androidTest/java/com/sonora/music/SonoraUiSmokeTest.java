@@ -10,7 +10,7 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.rule.GrantPermissionRule;
 
-import com.sonora.music.ui.auth.LoginActivity;
+import com.sonora.music.ui.main.MainActivity;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -24,17 +24,14 @@ public class SonoraUiSmokeTest {
             GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS);
 
     @Rule
-    public ActivityScenarioRule<LoginActivity> activityRule = new ActivityScenarioRule<>(LoginActivity.class);
+    public ActivityScenarioRule<MainActivity> activityRule = new ActivityScenarioRule<>(MainActivity.class);
 
     @Test
-    public void loginScreenAndGuestBottomNavigationWork() {
-        Espresso.onView(ViewMatchers.withId(R.id.btn_google_sign_in))
+    public void launchesDirectlyIntoHomeAndBottomNavigationWorks() {
+        Espresso.onView(ViewMatchers.withId(R.id.tv_greeting))
                 .check(ViewAssertions.matches(ViewMatchers.isDisplayed()));
-        Espresso.onView(ViewMatchers.withId(R.id.btn_guest_browse))
-                .check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
-                .perform(ViewActions.click());
 
-        // Bottom navigation destinations should all be reachable
+        // Bottom navigation destinations should all be reachable without login
         Espresso.onView(ViewMatchers.withId(R.id.nav_search))
                 .check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
                 .perform(ViewActions.click());

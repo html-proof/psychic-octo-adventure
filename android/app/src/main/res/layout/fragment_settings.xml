@@ -159,16 +159,6 @@
                 android:gravity="start|center_vertical"
                 android:text="Privacy &amp; license information"
                 android:textColor="@color/text_primary" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_delete_account"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="@dimen/space_sm"
-                android:gravity="start|center_vertical"
-                android:text="Delete account permanently"
-                android:textColor="@color/error_red" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

@@ -72,10 +72,8 @@ public class AlbumDetailFragment extends Fragment {
         binding.tvDetailTitle.setText(albumTitle);
         binding.btnBack.setOnClickListener(v -> requireActivity().getOnBackPressedDispatcher().onBackPressed());
 
-        if (app.getAuthRepository().isSignedIn()) {
-            binding.btnSaveToggle.setVisibility(View.VISIBLE);
-            binding.btnSaveToggle.setOnClickListener(v -> saveAlbum());
-        }
+        binding.btnSaveToggle.setVisibility(View.VISIBLE);
+        binding.btnSaveToggle.setOnClickListener(v -> saveAlbum());
 
         adapter = new SongRowAdapter(new SongRowAdapter.Listener() {
             @Override
@@ -85,10 +83,6 @@ public class AlbumDetailFragment extends Fragment {
 
             @Override
             public void onFavoriteClick(MusicModels.NormalizedSong song, int position) {
-                if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-                    UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-                    return;
-                }
                 libraryRepo.toggleFavorite(song, res -> onUi(() -> {
                     if (!res.isSuccess) UiUtils.showToast(getContext(), res.errorMessage);
                 }));

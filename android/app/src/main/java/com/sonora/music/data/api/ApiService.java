@@ -1,6 +1,5 @@
 package com.sonora.music.data.api;
 
-import com.sonora.music.data.model.AuthModels;
 import com.sonora.music.data.model.CommonModels;
 import com.sonora.music.data.model.HistoryModels;
 import com.sonora.music.data.model.LibraryModels;
@@ -15,7 +14,6 @@ import retrofit2.Call;
 import retrofit2.http.Body;
 import retrofit2.http.DELETE;
 import retrofit2.http.GET;
-import retrofit2.http.Header;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
 import retrofit2.http.Path;
@@ -25,22 +23,6 @@ import retrofit2.http.Query;
  * Exact Retrofit contract matching FastAPI backend routes under /api/v1.
  */
 public interface ApiService {
-
-    // ===== Authentication (Firebase) =====
-    @POST("auth/firebase")
-    Call<AuthModels.FirebaseAuthResponse> authenticateFirebase(
-            @Header("Authorization") String bearerToken,
-            @Body AuthModels.FirebaseAuthRequest request
-    );
-
-    @GET("auth/me")
-    Call<AuthModels.AuthUserSummary> getAuthMe();
-
-    @POST("auth/logout")
-    Call<AuthModels.LogoutResponse> logout();
-
-    @DELETE("auth/account")
-    Call<AuthModels.AccountDeletionResponse> deleteAccount();
 
     // ===== Users & Preferences =====
     @GET("users/me")
@@ -57,9 +39,6 @@ public interface ApiService {
 
     @PUT("users/me/preferences")
     Call<UserModels.UserPreferencesResponse> updateUserPreferences(@Body UserModels.UserPreferencesUpdateRequest request);
-
-    @DELETE("users/me")
-    Call<AuthModels.AccountDeletionResponse> deleteMe();
 
     // ===== Onboarding =====
     @GET("onboarding/languages")

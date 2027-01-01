@@ -29,8 +29,6 @@ public final class UserModels {
     public static class UserProfileResponse {
         @SerializedName("id")
         public String id;
-        @SerializedName("firebase_uid")
-        public String firebaseUid;
         @SerializedName("email")
         public String email;
         @SerializedName("email_verified")

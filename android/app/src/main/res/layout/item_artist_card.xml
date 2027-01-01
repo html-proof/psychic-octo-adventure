@@ -15,7 +15,7 @@
         android:layout_width="@dimen/card_artist_art"
         android:layout_height="@dimen/card_artist_art"
         android:background="@drawable/bg_art_placeholder"
-        android:contentDescription="@string/onboarding_artists_title"
+        android:contentDescription="Artist artwork"
         android:scaleType="centerCrop" />
 
     <TextView

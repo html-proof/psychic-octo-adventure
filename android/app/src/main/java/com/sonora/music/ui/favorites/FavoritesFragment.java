@@ -14,7 +14,6 @@ import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.model.LibraryModels;
 import com.sonora.music.data.model.MusicModels;
-import com.sonora.music.data.repository.AuthRepository;
 import com.sonora.music.data.repository.LibraryRepository;
 import com.sonora.music.databinding.FragmentFavoritesBinding;
 import com.sonora.music.playback.PlaybackController;
@@ -30,7 +29,6 @@ import java.util.List;
 public class FavoritesFragment extends Fragment {
     private FragmentFavoritesBinding binding;
     private LibraryRepository libraryRepo;
-    private AuthRepository authRepo;
     private PlaybackController playbackController;
     private SongRowAdapter adapter;
 
@@ -49,7 +47,6 @@ public class FavoritesFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         SonoraApp app = SonoraApp.get();
         libraryRepo = app.getLibraryRepository();
-        authRepo = app.getAuthRepository();
         playbackController = app.getPlaybackController();
 
         adapter = new SongRowAdapter(new SongRowAdapter.Listener() {
@@ -102,14 +99,6 @@ public class FavoritesFragment extends Fragment {
     }
 
     private void loadFavorites() {
-        if (!authRepo.isSignedIn()) {
-            binding.swipeRefresh.setRefreshing(false);
-            binding.tvCount.setText("0 songs");
-            binding.tvEmpty.setText(R.string.sign_in_required);
-            binding.tvEmpty.setVisibility(View.VISIBLE);
-            adapter.submitList(new ArrayList<>());
-            return;
-        }
         libraryRepo.getSavedSongs(true, 1, 100, res -> onUi(() -> {
             binding.swipeRefresh.setRefreshing(false);
             likedSongs.clear();

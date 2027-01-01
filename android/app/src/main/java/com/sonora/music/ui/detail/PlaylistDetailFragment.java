@@ -89,7 +89,7 @@ public class PlaylistDetailFragment extends Fragment {
         if (isUserPlaylist) {
             binding.btnDeleteDetail.setVisibility(View.VISIBLE);
             binding.btnDeleteDetail.setOnClickListener(v -> confirmDeletePlaylist());
-        } else if (app.getAuthRepository().isSignedIn()) {
+        } else {
             binding.btnSaveToggle.setVisibility(View.VISIBLE);
             binding.btnSaveToggle.setOnClickListener(v -> saveProviderPlaylist());
         }
@@ -102,10 +102,6 @@ public class PlaylistDetailFragment extends Fragment {
 
             @Override
             public void onFavoriteClick(MusicModels.NormalizedSong song, int position) {
-                if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-                    UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-                    return;
-                }
                 libraryRepo.toggleFavorite(song, res -> onUi(() -> {
                     if (!res.isSuccess) UiUtils.showToast(getContext(), res.errorMessage);
                 }));
@@ -113,7 +109,7 @@ public class PlaylistDetailFragment extends Fragment {
 
             @Override
             public void onMoreClick(MusicModels.NormalizedSong song, int position) {
-                if (isUserPlaylist && song.id != null) {
+                if (isUserPlaylist && (song.id != null || song.providerSongId != null)) {
                     new AlertDialog.Builder(requireContext())
                             .setTitle(song.title)
                             .setItems(new String[]{"Play next", "Add to queue", "Remove from playlist", "More options"}, (d, which) -> {
@@ -206,7 +202,8 @@ public class PlaylistDetailFragment extends Fragment {
     }
 
     private void removeSongFromPlaylist(MusicModels.NormalizedSong song) {
-        libraryRepo.removeSongFromUserPlaylist(playlistId, song.id, res -> onUi(() -> {
+        String key = (song.id != null && !song.id.isEmpty()) ? song.id : song.providerSongId;
+        libraryRepo.removeSongFromUserPlaylist(playlistId, key, res -> onUi(() -> {
             if (res.isSuccess) {
                 UiUtils.showToast(getContext(), "Removed from playlist");
                 loadPlaylist();

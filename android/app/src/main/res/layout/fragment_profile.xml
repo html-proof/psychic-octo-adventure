@@ -64,16 +64,6 @@
                 app:tint="@color/text_primary" />
         </LinearLayout>
 
-        <!-- Guest Sign-In CTA -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_sign_in_cta"
-            style="@style/Widget.Sonora.Button.Primary"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_lg"
-            android:text="@string/continue_with_google"
-            android:visibility="gone" />
-
         <!-- Listening Stats Card -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_stats"
@@ -245,16 +235,5 @@
             android:textColor="@color/text_primary"
             app:icon="@drawable/ic_settings"
             app:iconTint="@color/text_secondary" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_logout"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:gravity="start|center_vertical"
-            android:text="Log out"
-            android:textColor="@color/warning_amber"
-            app:icon="@drawable/ic_logout"
-            app:iconTint="@color/warning_amber" />
     </LinearLayout>
 </ScrollView>

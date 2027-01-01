@@ -20,7 +20,6 @@ import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.model.HistoryModels;
 import com.sonora.music.data.model.MusicModels;
-import com.sonora.music.data.repository.AuthRepository;
 import com.sonora.music.data.repository.HistoryRepository;
 import com.sonora.music.data.repository.LibraryRepository;
 import com.sonora.music.data.repository.MusicRepository;
@@ -48,7 +47,6 @@ public class SearchFragment extends Fragment {
     private HistoryRepository historyRepo;
     private LibraryRepository libraryRepo;
     private UserRepository userRepo;
-    private AuthRepository authRepo;
     private PlaybackController playbackController;
 
     private SongRowAdapter songAdapter;
@@ -82,7 +80,6 @@ public class SearchFragment extends Fragment {
         historyRepo = app.getHistoryRepository();
         libraryRepo = app.getLibraryRepository();
         userRepo = app.getUserRepository();
-        authRepo = app.getAuthRepository();
         playbackController = app.getPlaybackController();
 
         setupAdapters();
@@ -104,10 +101,6 @@ public class SearchFragment extends Fragment {
 
             @Override
             public void onFavoriteClick(MusicModels.NormalizedSong song, int position) {
-                if (!authRepo.isSignedIn()) {
-                    UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-                    return;
-                }
                 libraryRepo.toggleFavorite(song, res -> onUi(() -> {
                     if (res.isSuccess) {
                         UiUtils.showToast(getContext(), Boolean.TRUE.equals(res.data) ? "Added to Liked Songs" : "Removed from Liked Songs");
@@ -215,15 +208,14 @@ public class SearchFragment extends Fragment {
 
         binding.btnSeeAllSongs.setOnClickListener(v -> binding.chipSongs.setChecked(true));
 
-        binding.btnClearHistory.setOnClickListener(v -> {
-            if (!authRepo.isSignedIn()) return;
-            historyRepo.clearSearchHistory(res -> onUi(() -> {
-                if (res.isSuccess) {
-                    binding.sectionRecentSearches.setVisibility(View.GONE);
-                    UiUtils.showToast(getContext(), "Search history cleared");
-                }
-            }));
-        });
+        binding.btnClearHistory.setOnClickListener(v ->
+                historyRepo.clearSearchHistory(res -> onUi(() -> {
+                    if (res.isSuccess) {
+                        binding.sectionRecentSearches.setVisibility(View.GONE);
+                        UiUtils.showToast(getContext(), "Search history cleared");
+                    }
+                }))
+        );
 
         binding.chipGroupType.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.contains(R.id.chip_songs)) currentType = "songs";
@@ -248,10 +240,6 @@ public class SearchFragment extends Fragment {
     }
 
     private void loadSearchHistory() {
-        if (!authRepo.isSignedIn()) {
-            binding.sectionRecentSearches.setVisibility(View.GONE);
-            return;
-        }
         historyRepo.getSearchHistory(1, 10, res -> onUi(() -> {
             if (res.isSuccess && res.data != null && res.data.items != null && !res.data.items.isEmpty()) {
                 historyAdapter.submitList(res.data.items);
@@ -324,6 +312,8 @@ public class SearchFragment extends Fragment {
             if (songs.isEmpty() && artists.isEmpty() && albums.isEmpty()) {
                 binding.tvResultsStatus.setText(R.string.search_no_results);
                 binding.tvResultsStatus.setVisibility(View.VISIBLE);
+            } else {
+                historyRepo.recordSearch(q, requestedType, songs.size() + artists.size() + albums.size());
             }
             binding.scrollSearch.scrollTo(0, 0);
         }));

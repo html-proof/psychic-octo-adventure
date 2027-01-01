@@ -10,31 +10,6 @@
     <string name="nav_favorites">Favorites</string>
     <string name="nav_profile">Profile</string>
 
-    <!-- Auth -->
-    <string name="login_welcome">Welcome to Sonora</string>
-    <string name="login_subtitle">Stream trending hits, build playlists, and pick up right where you left off across devices.</string>
-    <string name="continue_with_google">Continue with Google</string>
-    <string name="signing_in">Signing you in…</string>
-    <string name="login_cancelled">Google Sign-In was cancelled.</string>
-    <string name="firebase_not_configured_client">Firebase Android config (google-services.json) is missing. Register package com.sonora.music in Firebase Console and save google-services.json to android/app/google-services.json.</string>
-    <string name="firebase_missing_web_client_id">Google Sign-In Web Client ID (default_web_client_id) is missing from google-services.json. Enable Google under Firebase Console → Authentication → Sign-in method and re-download google-services.json.</string>
-    <string name="firebase_sha1_mismatch">Google Sign-In failed (code 10: developer error). Add your debug keystore SHA-1 fingerprint to Firebase Console → Project settings → Android app (com.sonora.music) and update google-services.json.</string>
-    <string name="browse_catalog_preview">Explore catalog without signing in</string>
-
-    <!-- Onboarding -->
-    <string name="onboarding_languages_title">Pick your languages</string>
-    <string name="onboarding_languages_sub">Choose at least one language to personalize your feed.</string>
-    <string name="onboarding_artists_title">Pick favorite artists</string>
-    <string name="onboarding_artists_sub">We’ll tailor recommendations around the artists you love.</string>
-    <string name="onboarding_genres_title">Choose your genres</string>
-    <string name="onboarding_genres_sub">Select moods and styles you enjoy most.</string>
-    <string name="onboarding_review_title">You’re all set</string>
-    <string name="onboarding_review_sub">Review your taste profile before saving it to your account.</string>
-    <string name="btn_next">Next</string>
-    <string name="btn_back">Back</string>
-    <string name="btn_skip">Skip</string>
-    <string name="btn_finish">Start Listening</string>
-
     <!-- Home -->
     <string name="section_continue_listening">Continue Listening</string>
     <string name="section_recently_played">Recently Played</string>
@@ -77,7 +52,7 @@
     <string name="save">Save</string>
     <string name="close">Close</string>
     <string name="offline_banner">Offline — showing cached data where available</string>
-    <string name="sign_in_required">Sign in with Google to use this feature.</string>
+    <string name="btn_back">Back</string>
     <string name="notification_channel_playback">Sonora Playback</string>
     <string name="notification_channel_playback_desc">Media controls for active music playback</string>
 </resources>

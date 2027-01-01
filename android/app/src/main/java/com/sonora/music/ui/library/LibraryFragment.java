@@ -18,7 +18,6 @@ import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.local.SettingsManager;
 import com.sonora.music.data.model.LibraryModels;
-import com.sonora.music.data.repository.AuthRepository;
 import com.sonora.music.data.repository.LibraryRepository;
 import com.sonora.music.databinding.FragmentLibraryBinding;
 import com.sonora.music.ui.adapter.LibraryItemAdapter;
@@ -32,7 +31,6 @@ import java.util.List;
 public class LibraryFragment extends Fragment {
     private FragmentLibraryBinding binding;
     private LibraryRepository libraryRepo;
-    private AuthRepository authRepo;
     private SettingsManager settingsManager;
     private LibraryItemAdapter adapter;
 
@@ -53,7 +51,6 @@ public class LibraryFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         SonoraApp app = SonoraApp.get();
         libraryRepo = app.getLibraryRepository();
-        authRepo = app.getAuthRepository();
         settingsManager = app.getSettingsManager();
         gridMode = settingsManager.isLibraryGridMode();
 
@@ -105,13 +102,7 @@ public class LibraryFragment extends Fragment {
         });
 
         binding.btnCreatePlaylist.setOnClickListener(v -> showCreatePlaylistDialog());
-        binding.btnEmptyAction.setOnClickListener(v -> {
-            if (!authRepo.isSignedIn() && getActivity() instanceof NavigationHost host) {
-                host.openLogin();
-            } else {
-                showCreatePlaylistDialog();
-            }
-        });
+        binding.btnEmptyAction.setOnClickListener(v -> showCreatePlaylistDialog());
 
         binding.chipGroupFilter.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (checkedIds.contains(R.id.chip_lib_playlists)) currentFilter = "playlists";
@@ -134,17 +125,6 @@ public class LibraryFragment extends Fragment {
     }
 
     private void loadLibrary() {
-        if (!authRepo.isSignedIn()) {
-            binding.swipeRefresh.setRefreshing(false);
-            allEntries.clear();
-            adapter.submitList(new ArrayList<>());
-            binding.tvEmptyMessage.setText(R.string.sign_in_required);
-            binding.btnEmptyAction.setText("Sign in");
-            binding.btnEmptyAction.setVisibility(View.VISIBLE);
-            binding.layoutEmpty.setVisibility(View.VISIBLE);
-            return;
-        }
-
         binding.layoutEmpty.setVisibility(View.GONE);
         allEntries.clear();
         allEntries.add(new LibraryItemAdapter.Entry(LibraryItemAdapter.TYPE_LIKED, "liked", null, "Liked Songs", "Playlist · Your favorites", null, null));
@@ -231,10 +211,6 @@ public class LibraryFragment extends Fragment {
     }
 
     private void showCreatePlaylistDialog() {
-        if (!authRepo.isSignedIn()) {
-            UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-            return;
-        }
         LinearLayout container = new LinearLayout(requireContext());
         container.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);

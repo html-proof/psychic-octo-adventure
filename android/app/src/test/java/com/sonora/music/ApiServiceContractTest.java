@@ -3,7 +3,6 @@ package com.sonora.music;
 import com.sonora.music.data.api.ApiErrorParser;
 import com.sonora.music.data.api.ApiResult;
 import com.sonora.music.data.api.ApiService;
-import com.sonora.music.data.model.AuthModels;
 import com.sonora.music.data.model.MusicModels;
 
 import org.junit.After;
@@ -67,26 +66,22 @@ public class ApiServiceContractTest {
     }
 
     @Test
-    public void parsesFirebaseErrorEnvelope503() throws Exception {
+    public void parsesUpstreamErrorEnvelope503() throws Exception {
         server.enqueue(new MockResponse()
                 .setResponseCode(503)
-                .setBody("{\"error\":{\"code\":\"firebase_not_configured\","
-                        + "\"message\":\"Firebase credentials are not configured.\"}}"));
+                .setBody("{\"error\":{\"code\":\"provider_unavailable\","
+                        + "\"message\":\"Music provider is temporarily unavailable.\"}}"));
 
-        Response<AuthModels.FirebaseAuthResponse> resp = api.authenticateFirebase(
-                "Bearer fake-token",
-                new AuthModels.FirebaseAuthRequest("fake-token")
-        ).execute();
+        Response<List<MusicModels.NormalizedSong>> resp = api.getTrending("Hindi", 1, 20).execute();
 
         RecordedRequest req = server.takeRequest();
-        assertEquals("POST", req.getMethod());
-        assertEquals("/api/v1/auth/firebase", req.getPath());
-        assertEquals("Bearer fake-token", req.getHeader("Authorization"));
+        assertEquals("GET", req.getMethod());
+        assertEquals("/api/v1/music/trending?language=Hindi&page=1&page_size=20", req.getPath());
 
-        ApiResult<AuthModels.FirebaseAuthResponse> parsed = ApiErrorParser.fromResponse(resp);
+        ApiResult<List<MusicModels.NormalizedSong>> parsed = ApiErrorParser.fromResponse(resp);
         assertFalse(parsed.isSuccess);
         assertTrue(parsed.isServiceUnavailable());
-        assertEquals("firebase_not_configured", parsed.errorCode);
-        assertEquals("Firebase credentials are not configured.", parsed.errorMessage);
+        assertEquals("provider_unavailable", parsed.errorCode);
+        assertEquals("Music provider is temporarily unavailable.", parsed.errorMessage);
     }
 }

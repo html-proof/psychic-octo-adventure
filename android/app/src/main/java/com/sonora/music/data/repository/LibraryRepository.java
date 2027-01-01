@@ -1,34 +1,30 @@
 package com.sonora.music.data.repository;
 
-import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 
-import com.sonora.music.data.api.ApiErrorParser;
 import com.sonora.music.data.api.ApiResult;
-import com.sonora.music.data.api.RetrofitClient;
+import com.sonora.music.data.local.LocalUserDataStore;
 import com.sonora.music.data.model.CommonModels;
 import com.sonora.music.data.model.LibraryModels;
 import com.sonora.music.data.model.MusicModels;
+import com.sonora.music.data.model.PlaybackModels;
 
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-
+/**
+ * Local on-device library repository (favorites, playlists, saved albums, followed artists,
+ * saved provider playlists) backed by {@link LocalUserDataStore}. No login required.
+ */
 public class LibraryRepository {
-    private final RetrofitClient retrofitClient;
+    private final LocalUserDataStore localStore;
     private final MutableLiveData<Set<String>> favoriteSongKeys = new MutableLiveData<>(new HashSet<>());
-    // Maps provider_song_id or internal UUID -> internal UUID for DELETE /library/songs/{song_id}
-    private final Map<String, String> songKeyToUuid = new HashMap<>();
 
-    public LibraryRepository(RetrofitClient retrofitClient) {
-        this.retrofitClient = retrofitClient;
+    public LibraryRepository(LocalUserDataStore localStore) {
+        this.localStore = localStore;
     }
 
     public LiveData<Set<String>> getFavoriteSongKeys() {
@@ -44,23 +40,20 @@ public class LibraryRepository {
     }
 
     public void syncFavoriteIndex() {
-        getSavedSongs(true, 1, 100, result -> {
-            if (result.isSuccess && result.data != null && result.data.items != null) {
-                Set<String> keys = new HashSet<>();
-                songKeyToUuid.clear();
-                for (LibraryModels.SavedSongResponse item : result.data.items) {
-                    if (item.songId != null) {
-                        keys.add(item.songId);
-                        songKeyToUuid.put(item.songId, item.songId);
-                    }
-                    if (item.song != null && item.song.providerSongId != null) {
-                        keys.add(item.song.providerSongId);
-                        songKeyToUuid.put(item.song.providerSongId, item.songId);
-                    }
-                }
-                favoriteSongKeys.postValue(keys);
+        List<LibraryModels.SavedSongResponse> items = localStore.getSavedSongs(true);
+        Set<String> keys = new HashSet<>();
+        for (LibraryModels.SavedSongResponse item : items) {
+            if (item.songId != null && !item.songId.isEmpty()) {
+                keys.add(item.songId);
             }
-        });
+            if (item.song != null) {
+                if (item.song.id != null && !item.song.id.isEmpty()) keys.add(item.song.id);
+                if (item.song.providerSongId != null && !item.song.providerSongId.isEmpty()) {
+                    keys.add(item.song.providerSongId);
+                }
+            }
+        }
+        favoriteSongKeys.postValue(keys);
     }
 
     public void toggleFavorite(MusicModels.NormalizedSong song,
@@ -68,61 +61,34 @@ public class LibraryRepository {
         if (song == null) return;
         boolean currentlyFav = isFavorite(song);
         if (currentlyFav) {
-            String uuid = song.id != null ? song.id : songKeyToUuid.get(song.providerSongId);
-            if (uuid == null) {
-                listener.onResult(ApiResult.error("Cannot remove favorite without song ID.", "missing_id", -1));
-                return;
+            String key = (song.providerSongId != null && !song.providerSongId.isEmpty())
+                    ? song.providerSongId
+                    : song.id;
+            if (key != null && !key.isEmpty()) {
+                localStore.removeSavedSong(key);
             }
-            retrofitClient.getApiService().removeSavedSong(uuid).enqueue(new Callback<CommonModels.MessageResponse>() {
-                @Override
-                public void onResponse(@NonNull Call<CommonModels.MessageResponse> call,
-                                       @NonNull Response<CommonModels.MessageResponse> response) {
-                    if (response.isSuccessful()) {
-                        Set<String> updated = copyFavSet();
-                        updated.remove(uuid);
-                        if (song.providerSongId != null) updated.remove(song.providerSongId);
-                        favoriteSongKeys.postValue(updated);
-                        listener.onResult(ApiResult.success(false));
-                    } else {
-                        listener.onResult(ApiErrorParser.fromResponse(response));
-                    }
-                }
-
-                @Override
-                public void onFailure(@NonNull Call<CommonModels.MessageResponse> call, @NonNull Throwable t) {
-                    listener.onResult(ApiErrorParser.fromThrowable(t));
-                }
-            });
+            if (song.id != null && !song.id.isEmpty() && !song.id.equals(key)) {
+                localStore.removeSavedSong(song.id);
+            }
+            Set<String> updated = copyFavSet();
+            if (song.id != null) updated.remove(song.id);
+            if (song.providerSongId != null) updated.remove(song.providerSongId);
+            favoriteSongKeys.postValue(updated);
+            listener.onResult(ApiResult.success(false));
         } else {
-            LibraryModels.SaveSongRequest req = LibraryModels.SaveSongRequest.fromSong(song, true);
-            retrofitClient.getApiService().saveSong(req).enqueue(new Callback<LibraryModels.SavedSongResponse>() {
-                @Override
-                public void onResponse(@NonNull Call<LibraryModels.SavedSongResponse> call,
-                                       @NonNull Response<LibraryModels.SavedSongResponse> response) {
-                    if (response.isSuccessful() && response.body() != null) {
-                        LibraryModels.SavedSongResponse saved = response.body();
-                        Set<String> updated = copyFavSet();
-                        if (saved.songId != null) {
-                            updated.add(saved.songId);
-                            songKeyToUuid.put(saved.songId, saved.songId);
-                            song.id = saved.songId;
-                        }
-                        if (song.providerSongId != null) {
-                            updated.add(song.providerSongId);
-                            songKeyToUuid.put(song.providerSongId, saved.songId);
-                        }
-                        favoriteSongKeys.postValue(updated);
-                        listener.onResult(ApiResult.success(true));
-                    } else {
-                        listener.onResult(ApiErrorParser.fromResponse(response));
-                    }
+            LibraryModels.SavedSongResponse saved = localStore.saveSong(song, true);
+            Set<String> updated = copyFavSet();
+            if (saved.songId != null && !saved.songId.isEmpty()) {
+                updated.add(saved.songId);
+                if (song.id == null || song.id.isEmpty()) {
+                    song.id = saved.songId;
                 }
-
-                @Override
-                public void onFailure(@NonNull Call<LibraryModels.SavedSongResponse> call, @NonNull Throwable t) {
-                    listener.onResult(ApiErrorParser.fromThrowable(t));
-                }
-            });
+            }
+            if (song.providerSongId != null && !song.providerSongId.isEmpty()) {
+                updated.add(song.providerSongId);
+            }
+            favoriteSongKeys.postValue(updated);
+            listener.onResult(ApiResult.success(true));
         }
     }
 
@@ -131,86 +97,125 @@ public class LibraryRepository {
         return current != null ? new HashSet<>(current) : new HashSet<>();
     }
 
+    private static <T> CommonModels.PaginatedResponse<T> paginate(List<T> all, int page, int pageSize) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.max(1, pageSize);
+        int from = (safePage - 1) * safeSize;
+        List<T> slice;
+        if (from >= all.size()) {
+            slice = new ArrayList<>();
+        } else {
+            int to = Math.min(all.size(), from + safeSize);
+            slice = new ArrayList<>(all.subList(from, to));
+        }
+        CommonModels.PaginatedResponse<T> resp = new CommonModels.PaginatedResponse<>();
+        resp.items = slice;
+        CommonModels.PaginationMeta meta = new CommonModels.PaginationMeta();
+        meta.page = safePage;
+        meta.pageSize = safeSize;
+        meta.total = all.size();
+        meta.hasNext = from + slice.size() < all.size();
+        resp.pagination = meta;
+        return resp;
+    }
+
+    private static CommonModels.MessageResponse okMessage(String msg) {
+        CommonModels.MessageResponse resp = new CommonModels.MessageResponse();
+        resp.message = msg;
+        return resp;
+    }
+
     public void getSavedSongs(boolean favoritesOnly, int page, int pageSize,
                               AuthRepository.ResultListener<CommonModels.PaginatedResponse<LibraryModels.SavedSongResponse>> listener) {
-        retrofitClient.getApiService().getSavedSongs(favoritesOnly, page, pageSize)
-                .enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(paginate(localStore.getSavedSongs(favoritesOnly), page, pageSize)));
     }
 
     public void saveAlbum(LibraryModels.SaveAlbumRequest req,
                           AuthRepository.ResultListener<LibraryModels.SavedAlbumResponse> listener) {
-        retrofitClient.getApiService().saveAlbum(req).enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.saveAlbum(req)));
     }
 
     public void getSavedAlbums(int page, int pageSize,
                                AuthRepository.ResultListener<CommonModels.PaginatedResponse<LibraryModels.SavedAlbumResponse>> listener) {
-        retrofitClient.getApiService().getSavedAlbums(page, pageSize).enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(paginate(localStore.getSavedAlbums(), page, pageSize)));
     }
 
     public void removeSavedAlbum(String rowId, AuthRepository.ResultListener<CommonModels.MessageResponse> listener) {
-        retrofitClient.getApiService().removeSavedAlbum(rowId).enqueue(new UserRepository.SimpleCallback<>(listener));
+        if (rowId != null) localStore.removeSavedAlbum(rowId);
+        listener.onResult(ApiResult.success(okMessage("Album removed")));
     }
 
     public void saveArtist(LibraryModels.SaveArtistRequest req,
                            AuthRepository.ResultListener<LibraryModels.SavedArtistResponse> listener) {
-        retrofitClient.getApiService().saveArtist(req).enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.saveArtist(req)));
     }
 
     public void getSavedArtists(int page, int pageSize,
                                 AuthRepository.ResultListener<CommonModels.PaginatedResponse<LibraryModels.SavedArtistResponse>> listener) {
-        retrofitClient.getApiService().getSavedArtists(page, pageSize).enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(paginate(localStore.getSavedArtists(), page, pageSize)));
     }
 
     public void removeSavedArtist(String rowId, AuthRepository.ResultListener<CommonModels.MessageResponse> listener) {
-        retrofitClient.getApiService().removeSavedArtist(rowId).enqueue(new UserRepository.SimpleCallback<>(listener));
+        if (rowId != null) localStore.removeSavedArtist(rowId);
+        listener.onResult(ApiResult.success(okMessage("Artist removed")));
     }
 
     public void saveProviderPlaylist(LibraryModels.SavePlaylistRequest req,
                                      AuthRepository.ResultListener<LibraryModels.SavedPlaylistResponse> listener) {
-        retrofitClient.getApiService().saveProviderPlaylist(req).enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.saveProviderPlaylist(req)));
     }
 
     public void getSavedPlaylists(int page, int pageSize,
                                   AuthRepository.ResultListener<CommonModels.PaginatedResponse<LibraryModels.SavedPlaylistResponse>> listener) {
-        retrofitClient.getApiService().getSavedPlaylists(page, pageSize).enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(paginate(localStore.getSavedPlaylists(), page, pageSize)));
     }
 
     public void removeSavedPlaylist(String rowId, AuthRepository.ResultListener<CommonModels.MessageResponse> listener) {
-        retrofitClient.getApiService().removeSavedPlaylist(rowId).enqueue(new UserRepository.SimpleCallback<>(listener));
+        if (rowId != null) localStore.removeSavedPlaylist(rowId);
+        listener.onResult(ApiResult.success(okMessage("Playlist removed")));
     }
 
     public void createUserPlaylist(String name, String description, boolean isPublic,
                                    AuthRepository.ResultListener<LibraryModels.UserPlaylistResponse> listener) {
-        retrofitClient.getApiService()
-                .createUserPlaylist(new LibraryModels.CreateUserPlaylistRequest(name, description, isPublic))
-                .enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.createUserPlaylist(name, description, isPublic)));
     }
 
     public void getUserPlaylists(AuthRepository.ResultListener<List<LibraryModels.UserPlaylistResponse>> listener) {
-        retrofitClient.getApiService().getUserPlaylists().enqueue(new UserRepository.SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.getUserPlaylists()));
     }
 
-    public void addSongToUserPlaylist(String playlistId, String songId,
+    public void addSongToUserPlaylist(String playlistId, MusicModels.NormalizedSong song,
                                       AuthRepository.ResultListener<LibraryModels.UserPlaylistResponse> listener) {
-        retrofitClient.getApiService()
-                .addSongToUserPlaylist(playlistId, new LibraryModels.AddPlaylistSongRequest(songId))
-                .enqueue(new UserRepository.SimpleCallback<>(listener));
+        if (playlistId == null || song == null) {
+            listener.onResult(ApiResult.error("Invalid playlist or song.", "invalid_input", -1));
+            return;
+        }
+        PlaybackModels.PlaybackSongSummary summary = LocalUserDataStore.toSummary(song);
+        LibraryModels.UserPlaylistResponse updated = localStore.addSongToPlaylist(playlistId, summary);
+        if (updated != null) {
+            listener.onResult(ApiResult.success(updated));
+        } else {
+            listener.onResult(ApiResult.error("Playlist not found.", "not_found", 404));
+        }
     }
 
-    public void removeSongFromUserPlaylist(String playlistId, String songId,
+    public void removeSongFromUserPlaylist(String playlistId, String songIdOrKey,
                                            AuthRepository.ResultListener<CommonModels.MessageResponse> listener) {
-        retrofitClient.getApiService().removeSongFromUserPlaylist(playlistId, songId)
-                .enqueue(new UserRepository.SimpleCallback<>(listener));
+        if (playlistId != null && songIdOrKey != null) {
+            localStore.removeSongFromPlaylist(playlistId, songIdOrKey);
+        }
+        listener.onResult(ApiResult.success(okMessage("Removed from playlist")));
     }
 
     public void deleteUserPlaylist(String playlistId,
                                    AuthRepository.ResultListener<CommonModels.MessageResponse> listener) {
-        retrofitClient.getApiService().deleteUserPlaylist(playlistId)
-                .enqueue(new UserRepository.SimpleCallback<>(listener));
+        if (playlistId != null) {
+            localStore.deleteUserPlaylist(playlistId);
+        }
+        listener.onResult(ApiResult.success(okMessage("Playlist deleted")));
     }
 
     public void clearCache() {
-        songKeyToUuid.clear();
         favoriteSongKeys.postValue(new HashSet<>());
     }
 }

@@ -5,82 +5,63 @@ import androidx.annotation.NonNull;
 import com.sonora.music.data.api.ApiErrorParser;
 import com.sonora.music.data.api.ApiResult;
 import com.sonora.music.data.api.RetrofitClient;
-import com.sonora.music.data.local.SecureTokenStore;
+import com.sonora.music.data.local.LocalUserDataStore;
 import com.sonora.music.data.model.UserModels;
 
+import java.util.Collections;
 import java.util.List;
 
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
+/**
+ * Local profile/preferences/stats backed by {@link LocalUserDataStore},
+ * while catalog language/genre/artist option lists come from public FastAPI endpoints.
+ */
 public class UserRepository {
     private final RetrofitClient retrofitClient;
-    private final SecureTokenStore tokenStore;
+    private final LocalUserDataStore localStore;
 
-    public UserRepository(RetrofitClient retrofitClient, SecureTokenStore tokenStore) {
+    public UserRepository(RetrofitClient retrofitClient, LocalUserDataStore localStore) {
         this.retrofitClient = retrofitClient;
-        this.tokenStore = tokenStore;
+        this.localStore = localStore;
     }
 
     public void getProfile(AuthRepository.ResultListener<UserModels.UserProfileResponse> listener) {
-        retrofitClient.getApiService().getUserProfile().enqueue(new SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.getProfile()));
     }
 
     public void updateProfile(UserModels.UserUpdateRequest request,
                               AuthRepository.ResultListener<UserModels.UserProfileResponse> listener) {
-        retrofitClient.getApiService().updateUserProfile(request).enqueue(new Callback<UserModels.UserProfileResponse>() {
-            @Override
-            public void onResponse(@NonNull Call<UserModels.UserProfileResponse> call,
-                                   @NonNull Response<UserModels.UserProfileResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    UserModels.UserProfileResponse p = response.body();
-                    if (p.preferredLanguage != null) {
-                        tokenStore.setPreferredLanguage(p.preferredLanguage);
-                    }
-                    listener.onResult(ApiResult.success(p));
-                } else {
-                    listener.onResult(ApiErrorParser.fromResponse(response));
-                }
+        if (request != null) {
+            if (request.displayName != null && !request.displayName.trim().isEmpty()) {
+                localStore.setDisplayName(request.displayName);
             }
-
-            @Override
-            public void onFailure(@NonNull Call<UserModels.UserProfileResponse> call, @NonNull Throwable t) {
-                listener.onResult(ApiErrorParser.fromThrowable(t));
+            if (request.preferredLanguage != null && !request.preferredLanguage.trim().isEmpty()) {
+                UserModels.UserPreferencesResponse cur = localStore.getPreferences();
+                localStore.savePreferences(new UserModels.UserPreferencesUpdateRequest(
+                        Collections.singletonList(request.preferredLanguage.trim()),
+                        cur.preferredArtists,
+                        cur.preferredGenres
+                ));
             }
-        });
+        }
+        listener.onResult(ApiResult.success(localStore.getProfile()));
     }
 
     public void getStats(AuthRepository.ResultListener<UserModels.UserStatsResponse> listener) {
-        retrofitClient.getApiService().getUserStats().enqueue(new SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.getStats()));
     }
 
     public void getPreferences(AuthRepository.ResultListener<UserModels.UserPreferencesResponse> listener) {
-        retrofitClient.getApiService().getUserPreferences().enqueue(new SimpleCallback<>(listener));
+        listener.onResult(ApiResult.success(localStore.getPreferences()));
     }
 
     public void updatePreferences(UserModels.UserPreferencesUpdateRequest request,
                                   AuthRepository.ResultListener<UserModels.UserPreferencesResponse> listener) {
-        retrofitClient.getApiService().updateUserPreferences(request).enqueue(new Callback<UserModels.UserPreferencesResponse>() {
-            @Override
-            public void onResponse(@NonNull Call<UserModels.UserPreferencesResponse> call,
-                                   @NonNull Response<UserModels.UserPreferencesResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    UserModels.UserPreferencesResponse prefs = response.body();
-                    if (prefs.preferredLanguages != null && !prefs.preferredLanguages.isEmpty()) {
-                        tokenStore.setPreferredLanguage(prefs.preferredLanguages.get(0));
-                    }
-                    listener.onResult(ApiResult.success(prefs));
-                } else {
-                    listener.onResult(ApiErrorParser.fromResponse(response));
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<UserModels.UserPreferencesResponse> call, @NonNull Throwable t) {
-                listener.onResult(ApiErrorParser.fromThrowable(t));
-            }
-        });
+        UserModels.UserPreferencesResponse saved = localStore.savePreferences(request);
+        listener.onResult(ApiResult.success(saved));
     }
 
     public void getOnboardingLanguages(AuthRepository.ResultListener<List<UserModels.OnboardingLanguageOption>> listener) {
@@ -94,30 +75,6 @@ public class UserRepository {
     public void getOnboardingArtists(String language, String genre,
                                      AuthRepository.ResultListener<List<UserModels.OnboardingArtistOption>> listener) {
         retrofitClient.getApiService().getOnboardingArtists(language, genre).enqueue(new SimpleCallback<>(listener));
-    }
-
-    public void completeOnboarding(UserModels.OnboardingCompleteRequest request,
-                                   AuthRepository.ResultListener<UserModels.OnboardingCompleteResponse> listener) {
-        retrofitClient.getApiService().completeOnboarding(request).enqueue(new Callback<UserModels.OnboardingCompleteResponse>() {
-            @Override
-            public void onResponse(@NonNull Call<UserModels.OnboardingCompleteResponse> call,
-                                   @NonNull Response<UserModels.OnboardingCompleteResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    tokenStore.setOnboardingCompleted(true);
-                    if (response.body().preferredLanguage != null) {
-                        tokenStore.setPreferredLanguage(response.body().preferredLanguage);
-                    }
-                    listener.onResult(ApiResult.success(response.body()));
-                } else {
-                    listener.onResult(ApiErrorParser.fromResponse(response));
-                }
-            }
-
-            @Override
-            public void onFailure(@NonNull Call<UserModels.OnboardingCompleteResponse> call, @NonNull Throwable t) {
-                listener.onResult(ApiErrorParser.fromThrowable(t));
-            }
-        });
     }
 
     static class SimpleCallback<T> implements Callback<T> {

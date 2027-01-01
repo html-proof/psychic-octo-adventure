@@ -8,10 +8,8 @@ import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 
-import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.model.UserModels;
 import com.sonora.music.data.repository.AuthRepository;
@@ -53,38 +51,15 @@ public class ProfileFragment extends Fragment {
             if (getActivity() instanceof NavigationHost host) host.openHistory();
         });
         binding.btnEditPrefs.setOnClickListener(v -> {
-            if (!authRepo.isSignedIn()) {
-                UiUtils.showToast(getContext(), getString(R.string.sign_in_required));
-                return;
-            }
             if (getActivity() instanceof NavigationHost host) host.openEditPreferences();
         });
-        binding.btnSignInCta.setOnClickListener(v -> {
-            if (getActivity() instanceof NavigationHost host) host.openLogin();
-        });
-        binding.btnLogout.setOnClickListener(v -> confirmLogout());
 
         renderProfile();
     }
 
     private void renderProfile() {
-        boolean signedIn = authRepo.isSignedIn();
-        binding.btnSignInCta.setVisibility(signedIn ? View.GONE : View.VISIBLE);
-        binding.cardStats.setVisibility(signedIn ? View.VISIBLE : View.GONE);
-        binding.btnLogout.setVisibility(signedIn ? View.VISIBLE : View.GONE);
-        binding.tvPrefsLabel.setVisibility(signedIn ? View.VISIBLE : View.GONE);
-        binding.tvLanguagesSummary.setVisibility(signedIn ? View.VISIBLE : View.GONE);
-        binding.tvArtistsSummary.setVisibility(signedIn ? View.VISIBLE : View.GONE);
-
-        if (!signedIn) {
-            binding.tvDisplayName.setText("Guest Listener");
-            binding.tvEmail.setText("Sign in to sync library, history & recommendations.");
-            binding.ivAvatar.setImageResource(R.drawable.ic_person);
-            return;
-        }
-
         binding.tvDisplayName.setText(UiUtils.safeText(authRepo.getDisplayName(), "Sonora Listener"));
-        binding.tvEmail.setText(UiUtils.safeText(authRepo.getUserEmail(), ""));
+        binding.tvEmail.setText("Saved on this device");
         ImageLoader.loadAvatar(binding.ivAvatar, authRepo.getPhotoUrl());
 
         userRepo.getStats(res -> onUi(() -> {
@@ -106,21 +81,6 @@ public class ProfileFragment extends Fragment {
                 binding.tvArtistsSummary.setText("Favorite artists: " + (artistNames.isEmpty() ? "Not set" : TextUtils.join(", ", artistNames)));
             }
         }));
-    }
-
-    private void confirmLogout() {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("Log out?")
-                .setMessage("Your session will be revoked and local cached tokens cleared.")
-                .setPositiveButton("Log out", (d, w) -> authRepo.logout(res -> onUi(() -> {
-                    SonoraApp.get().getLibraryRepository().clearCache();
-                    SonoraApp.get().getPlaybackController().clearQueue();
-                    if (getActivity() instanceof NavigationHost host) {
-                        host.openLogin();
-                    }
-                })))
-                .setNegativeButton(R.string.cancel, null)
-                .show();
     }
 
     private void onUi(Runnable r) {

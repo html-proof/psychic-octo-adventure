@@ -37,5 +37,4 @@ public final class Constants {
     public static final String EXTRA_OPEN_ALBUM_ID = "extra_open_album_id";
     public static final String EXTRA_OPEN_ARTIST_NAME = "extra_open_artist_name";
     public static final String EXTRA_OPEN_ALBUM_TITLE = "extra_open_album_title";
-    public static final String EXTRA_GUEST_MODE = "extra_guest_mode";
 }

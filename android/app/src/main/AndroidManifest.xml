@@ -22,7 +22,7 @@
         android:theme="@style/Theme.Sonora"
         tools:targetApi="36">
 
-        <!-- Launcher: checks session & routes to Login, Onboarding, or Main -->
+        <!-- Launcher: opens directly into Sonora Home without login/signup -->
         <activity
             android:name=".ui.main.MainActivity"
             android:exported="true"
@@ -33,16 +33,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".ui.auth.LoginActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".ui.onboarding.OnboardingActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustPan" />
 
         <activity
             android:name=".ui.player.PlayerActivity"

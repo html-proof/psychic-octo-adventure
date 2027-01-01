@@ -131,10 +131,6 @@ public class HomeFragment extends Fragment {
         binding.rvNewAlbums.setAdapter(newAlbumsAdapter);
 
         recAdapter = new RecommendationSectionAdapter((category, sectionSongs, pos) -> {
-            MusicModels.NormalizedSong chosen = sectionSongs.get(pos);
-            if (authRepo.isSignedIn() && chosen.id != null) {
-                recRepo.logInteraction(chosen.id, category, "play");
-            }
             playbackController.playQueue(sectionSongs, pos);
         });
         binding.rvRecommendations.setLayoutManager(new LinearLayoutManager(getContext()));
@@ -156,7 +152,7 @@ public class HomeFragment extends Fragment {
         binding.tvLanguageSubtitle.setText("Popular in " + lang);
         binding.tvTrendingTitle.setText("Trending in " + lang);
 
-        // Public catalog endpoints (always work even in guest preview!)
+        // Public catalog endpoints
         musicRepo.getTrending(lang, 1, 20, result -> onUi(() -> {
             binding.layoutSkeleton.setVisibility(View.GONE);
             binding.swipeRefresh.setRefreshing(false);
@@ -199,15 +195,7 @@ public class HomeFragment extends Fragment {
             }
         }));
 
-        if (!authRepo.isSignedIn()) {
-            binding.sectionContinue.setVisibility(View.GONE);
-            binding.sectionRecent.setVisibility(View.GONE);
-            binding.sectionMostPlayed.setVisibility(View.GONE);
-            recAdapter.submitList(null);
-            return;
-        }
-
-        // Authenticated personalized sections
+        // Local personalized sections
         historyRepo.getContinueListening(15, result -> onUi(() -> {
             if (result.isSuccess && result.data != null && !result.data.isEmpty()) {
                 anyDataLoaded = true;

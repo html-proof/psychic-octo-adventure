@@ -3,7 +3,6 @@ plugins {
 }
 
 def apiBaseUrlProp = project.findProperty("API_BASE_URL") ?: "https://psychic-octo-adventure-0dri.onrender.com/api/v1/"
-def hasGoogleServices = file("google-services.json").exists()
 def keystorePropsFile = rootProject.file("keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) {
@@ -36,7 +35,6 @@ android {
         vectorDrawables.useSupportLibrary = true
 
         buildConfigField "String", "API_BASE_URL", "\"${apiBaseUrlProp}\""
-        buildConfigField "boolean", "HAS_GOOGLE_SERVICES_FILE", hasGoogleServices ? "true" : "false"
     }
 
     buildTypes {
@@ -121,11 +119,6 @@ dependencies {
     implementation "androidx.media3:media3-datasource-okhttp:${media3Version}"
     implementation "androidx.media3:media3-common:${media3Version}"
 
-    // Firebase Authentication (Google Sign-In only)
-    implementation platform("com.google.firebase:firebase-bom:33.7.0")
-    implementation "com.google.firebase:firebase-auth"
-    implementation "com.google.android.gms:play-services-auth:21.3.0"
-
     // Unit testing
     testImplementation "junit:junit:4.13.2"
     testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
@@ -138,8 +131,4 @@ dependencies {
     androidTestImplementation "androidx.test.espresso:espresso-core:3.7.0"
     androidTestImplementation "androidx.test.espresso:espresso-contrib:3.7.0"
     androidTestImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
-}
-
-if (hasGoogleServices) {
-    apply plugin: "com.google.gms.google-services"
 }

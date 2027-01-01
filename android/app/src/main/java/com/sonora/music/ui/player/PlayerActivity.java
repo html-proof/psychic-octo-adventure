@@ -59,10 +59,6 @@ public class PlayerActivity extends AppCompatActivity {
 
         binding.btnFavorite.setOnClickListener(v -> {
             if (currentSong == null) return;
-            if (!SonoraApp.get().getAuthRepository().isSignedIn()) {
-                UiUtils.showToast(this, getString(R.string.sign_in_required));
-                return;
-            }
             libraryRepo.toggleFavorite(currentSong, res -> runOnUiThread(() -> {
                 if (res.isSuccess) {
                     updateFavoriteIcon();

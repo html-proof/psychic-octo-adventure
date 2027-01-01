@@ -19,10 +19,8 @@ import androidx.fragment.app.FragmentTransaction;
 import com.sonora.music.R;
 import com.sonora.music.SonoraApp;
 import com.sonora.music.data.model.MusicModels;
-import com.sonora.music.data.repository.AuthRepository;
 import com.sonora.music.databinding.ActivityMainBinding;
 import com.sonora.music.playback.PlaybackController;
-import com.sonora.music.ui.auth.LoginActivity;
 import com.sonora.music.ui.detail.AlbumDetailFragment;
 import com.sonora.music.ui.detail.ArtistDetailFragment;
 import com.sonora.music.ui.detail.HistoryFragment;
@@ -30,7 +28,6 @@ import com.sonora.music.ui.detail.PlaylistDetailFragment;
 import com.sonora.music.ui.favorites.FavoritesFragment;
 import com.sonora.music.ui.home.HomeFragment;
 import com.sonora.music.ui.library.LibraryFragment;
-import com.sonora.music.ui.onboarding.OnboardingActivity;
 import com.sonora.music.ui.player.PlayerActivity;
 import com.sonora.music.ui.profile.EditPreferencesFragment;
 import com.sonora.music.ui.profile.ProfileFragment;
@@ -50,27 +47,11 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
 
     private ActivityMainBinding binding;
     private PlaybackController playbackController;
-    private AuthRepository authRepository;
     private String activeTag = TAG_HOME;
-    private boolean guestMode = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        authRepository = SonoraApp.get().getAuthRepository();
-        guestMode = getIntent().getBooleanExtra(Constants.EXTRA_GUEST_MODE, false);
-
-        if (!authRepository.isSignedIn() && !guestMode) {
-            startActivity(new Intent(this, LoginActivity.class));
-            finish();
-            return;
-        }
-        if (authRepository.isSignedIn() && !authRepository.isOnboardingCompleted()) {
-            startActivity(new Intent(this, OnboardingActivity.class));
-            finish();
-            return;
-        }
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
@@ -87,9 +68,7 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
         observeNetwork();
         observePlaybackErrors();
 
-        if (authRepository.isSignedIn()) {
-            SonoraApp.get().getLibraryRepository().syncFavoriteIndex();
-        }
+        SonoraApp.get().getLibraryRepository().syncFavoriteIndex();
 
         handleDeepLinkIntent(getIntent());
 
@@ -306,11 +285,5 @@ public class MainActivity extends AppCompatActivity implements NavigationHost {
     public void openProfileTab() {
         clearDetailBackStack();
         binding.bottomNav.setSelectedItemId(R.id.nav_profile);
-    }
-
-    @Override
-    public void openLogin() {
-        startActivity(new Intent(this, LoginActivity.class));
-        finish();
     }
 }
